@@ -168,7 +168,7 @@ export function exportButton(cols, rows, title) {
 export function exportSheets(sheets, title) {
   const id = `x${++exportSeq}`;
   exportsReg.set(id, { sheets });
-  return `<div class="xbar">${exportBtn(id).replace("<button ", `<button data-title="${esc(title || "")}" `).replace("Excel</button>", `Excel (${sheets.length} sheet)</button>`)}</div>`;
+  return `<div class="xbar">${exportBtn(id).replace("<button ", `<button data-title="${esc(title || "")}" `).replace("Excel</button>", `Excel (${sheets.filter(sheet => !sheet.hidden).length} sheet)</button>`)}</div>`;
 }
 // Satu sheet per file SQL halaman, kolom apa adanya dari query (autoCols). names: { keyHasilQuery: "Nama sheet" }
 export const sqlSheets = (d, names) => Object.entries(names).filter(([k]) => d[k] && d[k].columns)
@@ -227,30 +227,70 @@ export function expandList(id, cols, rows, opts = {}) {
     ${table(cols, rows, opts)}</div>`;
 }
 
+export function paginateRows(rows, page, size) {
+  const pages = Math.max(1, Math.ceil(rows.length / size));
+  const p = Math.min(Math.max(1, page), pages);
+  const start = (p - 1) * size;
+  const end = Math.min(p * size, rows.length);
+  return { rows: rows.slice(start, end), total: rows.length, pages, page: p, from: rows.length ? start + 1 : 0, to: end };
+}
+
 // Tabel dengan kotak cari + filter dropdown opsional. limit: jumlah baris maksimum yang dirender (data besar).
-export function searchable(id, cols, rows, { filterKey, filterLabel, flag, limit = Infinity } = {}) {
-  const opts = filterKey ? [...new Set(rows.map(r => r[filterKey]))].filter(Boolean) : [];
+export function searchable(id, cols, rows, { filterKey, filterLabel, flag, limit = Infinity, pageSizes, filters = [], onFilter, search = true, noExport } = {}) {
+  const filterDefs = filterKey ? [{ key: filterKey, label: filterLabel }, ...filters] : filters;
   onMount(() => {
     const box = $(`#${id}`); if (!box) return;
-    const q = $("input", box), sel = $("select", box), out = $(".out", box), cnt = $(".count", box);
+    const q = $("input", box), out = $(".out", box), cnt = $(".count", box);
+    const selects = $$("[data-row-filter]", box);
+    const size = $("[data-page-size]", box);
+    const prev = $("[data-page-prev]", box), next = $("[data-page-next]", box);
+    const pageStatus = $("[data-page-status]", box);
+    let page = 1;
     const draw = () => {
-      const t = q.value.toLowerCase(), f = sel ? sel.value : "";
-      const list = rows.filter(r => (!f || r[filterKey] === f) &&
+      const t = q?.value.toLowerCase();
+      const list = rows.filter(r => selects.every((select, i) => !select.value || r[filterDefs[i].key] === select.value) &&
         (!t || Object.values(r).some(v => String(v ?? "").toLowerCase().includes(t))));
       // export mengikuti hasil cari/filter saat ini, tanpa batas limit tampilan
-      out.innerHTML = table(cols, list.slice(0, limit), { flag, xid: id, allRows: list });
-      $(".table-wrap", out).classList.add("tall");
-      cnt.textContent = list.length > limit
+      const paged = size ? paginateRows(list, page, +size.value || Math.max(1, list.length)) : null;
+      out.innerHTML = table(cols, paged ? paged.rows : list.slice(0, limit), { flag, xid: id, allRows: list, noExport });
+      if (paged) {
+        page = paged.page;
+        prev.disabled = page === 1;
+        next.disabled = page === paged.pages;
+        pageStatus.textContent = `Halaman ${page} / ${paged.pages}`;
+      } else {
+        $(".table-wrap", out).classList.add("tall");
+      }
+      if (cnt) cnt.textContent = list.length > limit
         ? `menampilkan ${limit} dari ${list.length} baris yang cocok, persempit pencarian`
         : `${list.length} dari ${rows.length} baris`;
+      onFilter?.(list);
     };
-    q.oninput = draw; if (sel) sel.onchange = draw; draw();
+    const resetPage = () => { page = 1; draw(); };
+    if (q) q.oninput = resetPage;
+    selects.forEach(select => { select.onchange = resetPage; });
+    if (size) {
+      size.onchange = resetPage;
+      prev.onclick = () => { page--; draw(); };
+      next.onclick = () => { page++; draw(); };
+    }
+    draw();
   });
   return `<div id="${id}">
-    <div class="toolbar"><input type="search" placeholder="Cari…" aria-label="Cari di tabel">
-      ${filterKey ? `<select aria-label="Filter ${esc(filterLabel)}"><option value="">Semua ${esc(filterLabel)}</option>${opts.map(o => `<option>${esc(o)}</option>`).join("")}</select>` : ""}
-      <span class="count"></span>${exportBtn(id)}</div>
-    <div class="out"></div></div>`;
+    ${search || filterDefs.length || !noExport ? `<div class="toolbar">
+      ${search ? '<input type="search" placeholder="Cari…" aria-label="Cari di tabel">' : ""}
+      ${filterDefs.map(({ key, label }) => {
+        const options = [...new Set(rows.map(r => r[key]))].filter(Boolean);
+        return `<select data-row-filter aria-label="Filter ${esc(label)}"><option value="">Semua ${esc(label)}</option>${options.map(o => `<option>${esc(o)}</option>`).join("")}</select>`;
+      }).join("")}
+      <span class="count"></span>${noExport ? "" : exportBtn(id)}</div>` : ""}
+    <div class="out"></div>
+    ${pageSizes ? `<div class="sx-pg toolbar">
+      <label>Baris per halaman <select data-page-size>${pageSizes.map(n => `<option>${n}</option>`).join("")}<option value="0">Semua</option></select></label>
+      <button type="button" class="cbtn" data-page-prev>‹ Sebelumnya</button>
+      <span data-page-status aria-live="polite"></span>
+      <button type="button" class="cbtn" data-page-next>Berikutnya ›</button>
+    </div>` : ""}</div>`;
 }
 
 // ---------- kode SAP B1 ----------

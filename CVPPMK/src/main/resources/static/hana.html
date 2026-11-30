@@ -6,7 +6,11 @@
 <title>Tools · CVPPMK</title>
 <link rel="stylesheet" href="css/app.css">
 <style>.hn .chips[role=tablist] { display: none; }</style>
-<script>try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch { }</script>
+<script>try { const t = localStorage.getItem("theme"); document.documentElement.dataset.theme = t === "dark" ? "dark" : "light"; } catch { document.documentElement.dataset.theme = "light"; }</script>
+<script src="js/modnav.js" defer></script>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
+<link rel="apple-touch-icon" href="img/favicon-180.png">
 </head>
 <body class="setup-app">
 <!-- Halaman Tools (ikut dibundel ke war, tidak bergantung setup.html): navigasi Backup | Restore | Riwayat HANA.
@@ -43,6 +47,7 @@
       <div class="nav-group"><button type="button" aria-expanded="true"><span class="gno">✓</span>Audit SAP</button>
         <ul>
           <li><a href="countdoc.html"><span class="no">1</span><span>Count Document</span></a></li>
+          <li><a href="countdoc-query.html"><span class="no">2</span><span>Daftar Query</span></a></li>
         </ul></div>
     </nav>
   </aside>

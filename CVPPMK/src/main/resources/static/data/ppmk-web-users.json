@@ -1,0 +1,390 @@
+{
+ "_catatan": "Daftar user web CV PPM (dari Employee Master Data/OHEM di DB Trading dan Komersial, QA 192.168.20.135, 2026-11-30). Tanpa password dan tanpa SAP user indirect. Tambah/ubah baris di sini. Tidak membaca atau membuat user di SAP.",
+ "users": [
+  {
+   "branch": "CV-Trading",
+   "firstName": "Debby",
+   "lastName": "Monica",
+   "userWeb": "KSR-TRD01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "Nina",
+   "lastName": "Hayatus",
+   "userWeb": "KSR-TRD02",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "SIROJ",
+   "lastName": "THOLIBIN",
+   "userWeb": "ADM-TRD01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "Eni",
+   "lastName": "Susanti",
+   "userWeb": "ADM-TRD02",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "Tanti",
+   "lastName": "Wahyuni",
+   "userWeb": "ADM-TRD03",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "SAH",
+   "lastName": "IMROATUL",
+   "userWeb": "ADM-TRD04",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "IVA",
+   "lastName": "KURNIA",
+   "userWeb": "KBG-TRD01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "JUMIT",
+   "lastName": "-",
+   "userWeb": "KDV-TRD01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "Bu",
+   "lastName": "Anik",
+   "userWeb": "KSR-TRD03",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "EKO NUR",
+   "lastName": "WAHYUDI",
+   "userWeb": "SPR-TRD01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "HABIB",
+   "lastName": "SETIAWAN",
+   "userWeb": "SPR-TRD02",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "SULIKAN",
+   "lastName": "-",
+   "userWeb": "SPR-TRD03",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "WINARKO",
+   "lastName": "-",
+   "userWeb": "SPR-TRD04",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "IWAN",
+   "lastName": "WAHYU",
+   "userWeb": "SPR-TRD05",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "NIKEN",
+   "lastName": "PURBOWATI",
+   "userWeb": "SPV-TRD01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "IMA",
+   "lastName": "SIWI",
+   "userWeb": "AUI-TRD01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "FARISANTI",
+   "lastName": "PUTRI",
+   "userWeb": "PUR-TRD01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "LULUK",
+   "lastName": "RAHAYU",
+   "userWeb": "ADM-TRD05",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "YEPPI",
+   "lastName": "FEBRIANTI",
+   "userWeb": "MKT-TRD01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "Yeppi",
+   "lastName": "Febrianti",
+   "userWeb": "SLS-TRD01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "Joko",
+   "lastName": "Nugroho",
+   "userWeb": "SLS-TRD02",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Trading",
+   "firstName": "STEM",
+   "lastName": "TRD",
+   "userWeb": "STEM-TRD",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "LYR-DD",
+   "lastName": "Mobile",
+   "userWeb": "LYR-DD",
+   "aplikasi": "iFlocs"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "LYR-KBL",
+   "lastName": "Mobile",
+   "userWeb": "LYR-KBL",
+   "aplikasi": "iFlocs"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "LYR-KPS",
+   "lastName": "Mobile",
+   "userWeb": "LYR-KPS",
+   "aplikasi": "iFlocs"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "LYR-SBB",
+   "lastName": "Mobile",
+   "userWeb": "LYR-SBB",
+   "aplikasi": "iFlocs"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "LYR-SBC",
+   "lastName": "Mobile",
+   "userWeb": "LYR-SBC",
+   "aplikasi": "iFlocs"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "LYR-TLNA",
+   "lastName": "Mobile",
+   "userWeb": "LYR-TLNA",
+   "aplikasi": "iFlocs"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "LYR-TLNB",
+   "lastName": "Mobile",
+   "userWeb": "LYR-TLNB",
+   "aplikasi": "iFlocs"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "LYR-WG",
+   "lastName": "Mobile",
+   "userWeb": "LYR-WG",
+   "aplikasi": "iFlocs"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "LYA",
+   "lastName": "KARTIKANINGRUM",
+   "userWeb": "ADM-KOM01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "SIROJ",
+   "lastName": "THOLIBIN",
+   "userWeb": "ADM-KOM02",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "Eni",
+   "lastName": "Susanti",
+   "userWeb": "ADM-KOM03",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "Tanti",
+   "lastName": "Wahyuni",
+   "userWeb": "ADM-KOM04",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "WAHYU",
+   "lastName": "AYATI",
+   "userWeb": "KBG-KOM01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "JUMIT",
+   "lastName": "-",
+   "userWeb": "KDV-KOM01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "Debby",
+   "lastName": "Monica",
+   "userWeb": "KSR-KOM01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "Nina",
+   "lastName": "Hayatul S",
+   "userWeb": "KSR-KOM02",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "Bu",
+   "lastName": "Anik",
+   "userWeb": "KSR-KOM03",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "SULIKAN",
+   "lastName": "-",
+   "userWeb": "SPR-KOM01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "WINARKO",
+   "lastName": "-",
+   "userWeb": "SPR-KOM02",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "IWAN",
+   "lastName": "WAHYU",
+   "userWeb": "SPR-KOM03",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "NIKEN",
+   "lastName": "PURBOWATI",
+   "userWeb": "SPV-KOM01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "PRADITA",
+   "lastName": "SANTI",
+   "userWeb": "SPV-KOM02",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "RIKI",
+   "lastName": "ARISSONA",
+   "userWeb": "SPV-KOM03",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "SOPIADI",
+   "lastName": "-",
+   "userWeb": "SPV-KOM04",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "DIDIK",
+   "lastName": "SUPRIYANTO",
+   "userWeb": "SPV-KOM05",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "DANANG",
+   "lastName": "FIRMANSYAH",
+   "userWeb": "SPV-KOM06",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "ROHMAN",
+   "lastName": "ANASRUDIN",
+   "userWeb": "SPV-KOM07",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "ALECK",
+   "lastName": "FRANANDO",
+   "userWeb": "SPV-KOM08",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "IMA",
+   "lastName": "SIWI",
+   "userWeb": "AUI-KOM01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "FARISANTI",
+   "lastName": "PUTRI",
+   "userWeb": "PUR-KOM01",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "LULUK",
+   "lastName": "RAHAYU",
+   "userWeb": "ADM-KOM05",
+   "aplikasi": "iReapBiz"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "KBG-KOM",
+   "lastName": "WAHYU MIFTAKHUL AYATI",
+   "userWeb": "KBG-KOM",
+   "aplikasi": "iFlocs"
+  },
+  {
+   "branch": "CV-Komersial",
+   "firstName": "STEM",
+   "lastName": "KOM",
+   "userWeb": "STEM-KOM",
+   "aplikasi": "iReapBiz"
+  }
+ ]
+}

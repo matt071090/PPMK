@@ -103,7 +103,16 @@ function buildNav() {
   $$(".nav-group > button").forEach(b => b.onclick = () => {
     const g = b.parentElement; g.classList.toggle("collapsed"); b.setAttribute("aria-expanded", !g.classList.contains("collapsed"));
   });
+  focusChapter(true);
   paintNav();
+}
+// bab Check List: semua tertutup kecuali bab halaman aktif (closeOthers=false saat pindah halaman: bab lain yang dibuka user dibiarkan)
+function focusChapter(closeOthers) {
+  const cur = (location.hash.match(/^#\/([^?#]+)/) || [])[1];
+  $$("#nav .nav-group:not(.flat)").forEach(g => {
+    const has = !!(cur && g.querySelector(`a[data-id="${CSS.escape(cur)}"]`));
+    if (has || closeOthers) { g.classList.toggle("collapsed", !has); const b = g.querySelector(":scope > button"); if (b) b.setAttribute("aria-expanded", has); }
+  });
 }
 // ikon status & bar progres mengikuti status review manual; menu Belum direview ditandai merah (data-s="none")
 function paintNav() {
@@ -402,10 +411,12 @@ async function route(fresh = false, keepScroll = false) {
     else if (!PAGES[id]) html = renderTodo(page);
     else if (PAGES[id].static) html = PAGES[id].render({}, { review: { ...review, remarks }, editing: editing(id) });
     else {
-      const res = await load(id, fresh);
-      const def = PAGES[id], d = dataOf(res), errs = queryErrors(res);
+      const def = PAGES[id];
+      const [res, team] = await Promise.all([load(id, fresh), def.loadTeam?.()]);
+      if (current !== id) return;
+      const d = dataOf(res), errs = queryErrors(res);
       html = (errs.length ? `<div class="error">Query gagal: ${errs.map(([k, v]) => `<b>${esc(k)}</b> – ${esc(v.error)}`).join("<br>")}</div>` : "")
-        + findings(id, pageChecks(def, d)) + def.render(d);
+        + findings(id, pageChecks(def, d)) + def.render(d, team);
       meta = `<span>Diperbarui ${esc(res.generatedAt.replace("T", " "))}</span><span>Query ${queryMs(res)} ms</span>`;
     }
   } catch (e) {
@@ -413,7 +424,7 @@ async function route(fresh = false, keepScroll = false) {
   }
   if (current !== id) return; // user sudah pindah halaman
   const def = id === "ringkasan" ? SUMMARY : PAGES[id];
-  art.innerHTML = head(page, def) + reviewBox(page) + html + pager(page) + editBar(page);
+  art.innerHTML = head(page, def) + reviewBox(page) + html + (def?.renderExtra?.() || "") + pager(page) + editBar(page);
   flushMounts();
   buildToc(page, meta);
   scrollToAnchor(anchor, false);
@@ -494,7 +505,7 @@ function exportTitle(btn) {
 function exportExcel(buttons) {
   const page = pages.find(p => p.id === current);
   const sheets = buttons.map(b => ({ b, x: exportOf(b.dataset.export) })).filter(s => s.x)
-    .flatMap(({ b, x }) => x.sheets ? x.sheets.map(s => ({ name: s.name, rows: exportRows(s.cols, s.rows) }))
+    .flatMap(({ b, x }) => x.sheets ? x.sheets.map(({ cols, rows, ...sheet }) => ({ ...sheet, rows: cols ? exportRows(cols, rows) : rows }))
       : [{ name: exportTitle(b), rows: exportRows(x.cols, x.rows) }]);
   if (!sheets.length) return;
   const base = `${page.no ? page.no + " " : ""}${page.title}`;
@@ -504,6 +515,16 @@ document.addEventListener("click", e => {
   const b = e.target.closest("button[data-export]");
   if (b) { e.preventDefault(); e.stopPropagation(); exportExcel([b]); }
 });
+function updateUserExportLabel() {
+  if (current !== "users") return;
+  const button = $("#export-page");
+  if (!button) return;
+  const count = $$("#article [data-export]").reduce((total, b) => {
+    const entry = exportOf(b.dataset.export);
+    return total + (entry?.sheets ? entry.sheets.filter(sheet => !sheet.hidden).length : Number(!!entry));
+  }, 0);
+  button.textContent = `⤓ Export Excel (${count} sheet)`;
+}
 function buildToc(page, meta) {
   // bar horizontal: cukup level h2; kalau halaman tidak punya h2, pakai h3
   const h2 = $$("#article h2[id]");
@@ -517,6 +538,7 @@ function buildToc(page, meta) {
     ${$("#article [data-export]") ? `<button type="button" id="export-page" title="Export semua tabel di halaman ini ke Excel">⤓ Export Excel</button>` : ""}`;
   $("#pagebar").hidden = !hs.length && !$("#toc-meta").children.length;
   $("#export-page") && ($("#export-page").onclick = () => exportExcel($$("#article [data-export]")));
+  updateUserExportLabel();
   $("#show-cols") && ($("#show-cols").onchange = e => {
     document.body.classList.toggle("show-cols", e.target.checked); store.set("show-cols", e.target.checked ? "1" : "");
   });
@@ -602,7 +624,7 @@ function toggleTheme() {
 
 // ---------- start ----------
 (async () => {
-  applyTheme(store.get("theme"));
+  applyTheme(store.get("theme") === "dark" ? "dark" : "light");   // bawaan terang; gelap hanya bila dipilih
   if (store.get("show-cols")) document.body.classList.add("show-cols");
   let editable;
   [chapters, editable] = await Promise.all([
@@ -657,6 +679,6 @@ function toggleTheme() {
   });
 
   showCompanyName();
-  window.onhashchange = () => route();
+  window.onhashchange = () => { focusChapter(false); route(); };
   route();
 })();

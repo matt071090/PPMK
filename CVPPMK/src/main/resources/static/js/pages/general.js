@@ -1,8 +1,68 @@
 // Bab 1: General Parameter. Urutan dan nomor mengikuti blueprint "01.01 General Parameters".
 import {
-  $, $$, esc, val, YN, badgeYN, coded, rowsOf, isEmpty, onMount, section, kv, settings, table, searchable, tags, udfCols, hasUdf, exportSheets, sqlSheets,
+  $, $$, esc, val, YN, badgeYN, coded, rowsOf, isEmpty, onMount, flushMounts, section, kv, settings, table, searchable, tags, udfCols, hasUdf, exportSheets, sqlSheets,
   VALUATION, GL_METHOD, DATE_FMT, TIME_FMT, PERIOD_STAT, OBJECTS, sapVersion
 } from "../ui.js";
+import { colName } from "../xlsx.js";
+
+const SYSTEM_SAP_USERS = ["AlertSvc", "B1i", "EDsUser", "Support", "Workflow", "manager", "INTERFACE", "IFLOCS03"];
+const isSystemSapUser = code => SYSTEM_SAP_USERS.some(systemCode => systemCode.toLowerCase() === String(code).toLowerCase());
+
+const USER_PAGE_SIZES = [10, 25, 50, 100];
+const SAP_BRANCH_LABELS = new Map([["CV-TRADING", "Trading"], ["CV-KOMERSIAL", "Komersial"], ["CV-NONR", "Non R"]]);
+const BRANCH_LABELS = [...SAP_BRANCH_LABELS.values()];
+const BRANCH_OPTIONS = [
+  ...BRANCH_LABELS,
+  ...BRANCH_LABELS.flatMap((label, i) => BRANCH_LABELS.slice(i + 1).map(next => [label, next].join(", "))),
+  BRANCH_LABELS.join(", ")
+];
+const BRANCH_OPTIONS_SHEET = "Pilihan Branch";
+
+function mergedUserBranches(sapBranches, teamUser) {
+  const branches = new Set((sapBranches || "").split("|").map(value => value.trim()).filter(Boolean)
+    .map(value => SAP_BRANCH_LABELS.get(value.toUpperCase())));
+  if (teamUser?.trading === true) branches.add("Trading");
+  if (teamUser?.komersial === true) branches.add("Komersial");
+  return BRANCH_LABELS.filter(label => branches.has(label)).join("|");
+}
+
+function renderWebUsers() {
+  const cols = [
+    { key: "branch", label: "Branch" },
+    { key: "firstName", label: "First Name" },
+    { key: "lastName", label: "Last Name" },
+    { key: "userWeb", label: "User Web" },
+    { key: "aplikasi", label: "Aplikasi" }
+  ];
+  onMount(async () => {
+    const box = $("#web-users-data");
+    if (!box) return;
+    try {
+      const response = await fetch('data/ppmk-web-users.json');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const { users } = await response.json();
+      if (!box.isConnected) return;
+      const rows = users.map(user => Object.fromEntries(cols.map(({ key }) => [key, user[key]])))
+        .sort((a, b) => a.branch.localeCompare(b.branch) || a.userWeb.localeCompare(b.userWeb));
+      const summary = (list, key) => {
+        const counts = new Map();
+        for (const row of list) counts.set(row[key], (counts.get(row[key]) || 0) + 1);
+        return [...counts].map(([label, count]) => `<div class="kpi"><b>${count}</b><span>${esc(label)}</span></div>`).join("");
+      };
+      box.innerHTML = '<div class="kpis"></div>' + searchable("web-users-list", cols, rows, {
+        filterKey: "branch",
+        filterLabel: "Branch",
+        filters: [{ key: "aplikasi", label: "aplikasi" }],
+        pageSizes: USER_PAGE_SIZES,
+        onFilter: list => { $(".kpis", box).innerHTML = summary(list, "branch") + summary(list, "aplikasi"); }
+      });
+      flushMounts();
+    } catch {
+      box.innerHTML = '<div class="error" role="alert">Gagal memuat data User Web (OHEM). Muat ulang halaman untuk mencoba lagi.</div>';
+    }
+  });
+  return section("web-users", "User Web (OHEM)", '<div id="web-users-data"><p role="status">Memuat data User Web (OHEM)…</p></div>', { no: "1.4.2" });
+}
 
 const one = r => rowsOf(r)[0] || {};
 const isSystemCc = c => /^Centr_z\d*$/.test(c.PrcCode); // General Center bawaan SAP per dimension
@@ -560,6 +620,7 @@ export const PAGES = {
     lead: "Karyawan perusahaan (Employee Master Data) dan Sales Employee / Buyer yang dipilih di dokumen sales & purchasing. Employee bisa dihubungkan ke sales employee dan user SAP.",
     menu: "Human Resources › Employee Master Data · Administration › Setup › General › Sales Employees/Buyers",
     tables: ["OHEM", "OSLP", "OUDP", "OHPS", "OUSR"],
+    renderExtra: renderWebUsers,
     checks(d) {
       const emp = rowsOf(d.employees), slp = rowsOf(d.slp).filter(s => s.SlpCode !== "-1" && s.Active === "Y");
       if (!emp.length) return [["info", "Employee master data belum diisi."]];
@@ -575,20 +636,17 @@ export const PAGES = {
       const kpi = (n, l) => `<div class="kpi"><b>${n}</b><span>${l}</span></div>`;
       return `<div class="kpis">${kpi(emp.length, "Employee")}${kpi(emp.filter(e => e.Active === "Y").length, "Employee aktif")}
           ${kpi(slp.length, "Sales employee / buyer")}${kpi(slp.filter(s => s.Employee).length, "Terhubung ke employee")}</div>`
-        + section("employees", "Employee Master Data", emp.length ? searchable("emp-t", [{ key: "empID", label: "ID", num: 1 }, { key: "Name", label: "Nama" },
+        + (emp.length ? `<div hidden>${exportSheets([{ name: "Employee Master Data", cols: [{ key: "empID", label: "ID", num: 1 }, { key: "Name", label: "Nama" },
             { key: "jobTitle", label: "Job Title", fmt: dash }, { key: "DeptName", label: "Department", fmt: dash }, { key: "PosName", label: "Position", fmt: dash },
             { key: "BPLName", label: "Branch", fmt: dash }, { key: "Manager", label: "Manager", fmt: dash }, { key: "USER_CODE", label: "User SAP", fmt: dash },
             { key: "SlpName", label: "Sales Employee", fmt: dash }, { key: "mobile", label: "Mobile", fmt: dash }, { key: "email", label: "E-Mail", fmt: dash },
-            { key: "Active", label: "Aktif", fmt: badgeYN }, ...udfCols(d.employees)], emp)
-          : `<div class="placeholder"><p style="margin:0;font-weight:600;color:var(--text)">Belum ada employee master data</p>
-              <p style="margin:4px 0 0">Data akan tampil otomatis setelah karyawan diinput di Human Resources › Employee Master Data.</p></div>`,
-          { no: "1.4.1", lead: "Kolom Sales Employee dan User SAP menunjukkan ke mana employee ini dihubungkan." })
+            { key: "Active", label: "Aktif", fmt: badgeYN }, ...udfCols(d.employees)], rows: emp }], "Employee Master Data")}</div>` : "")
         + section("sales", "Sales Employee / Buyer", table([{ key: "SlpCode", label: "Kode", num: 1 }, { key: "SlpName", label: "Nama" },
             { key: "Employee", label: "Employee", fmt: v => v ? esc(v) : `<span class="muted">belum dihubungkan</span>` },
             { key: "Memo", label: "Remarks", fmt: dash }, { key: "Commission", label: "Komisi %", num: 1, fmt: v => +v ? esc(+v) : `<span class="muted">0</span>` },
             { key: "Telephone", label: "Telepon", fmt: dash }, { key: "Email", label: "Email", fmt: dash },
             { key: "Active", label: "Aktif", fmt: badgeYN }, ...udfCols(d.slp)], slp),
-          { no: "1.4.2", lead: "Dipilih di dokumen sales & purchasing. Baris bawaan \"-No Sales Employee-\" tidak ditampilkan." });
+          { no: "1.4.1", lead: "Dipilih di dokumen sales & purchasing. Baris bawaan \"-No Sales Employee-\" tidak ditampilkan." });
     }
   },
 
@@ -748,14 +806,51 @@ sap.sld.password=[PASSWORD]</pre></div>`) + users;
     menu: "Administration › Setup › General › Users",
     tables: ["OUSR", "USR6"],
     checks: d => checkUsers(rowsOf(d.users)),
-    render(d) {
+    async loadTeam() {
+      try {
+        const response = await fetch('data/ppmk-users.json');
+        if (!response.ok) return null;
+        const { users } = await response.json();
+        return users.filter(user => !isSystemSapUser(user.code));
+      } catch {
+        return null;
+      }
+    },
+    render(d, team) {
+      const users = rowsOf(d.users);
+      const visible = users.filter(user => !isSystemSapUser(user.USER_CODE));
+      const hidden = SYSTEM_SAP_USERS.filter(code => users.some(user => String(user.USER_CODE).toLowerCase() === code.toLowerCase()));
+      const sapField = fmt => (value, row) => row.teamOnly ? '<span class="empty">—</span>' : fmt(value);
       const cols = [{ key: "USER_CODE", label: "User Code" }, { key: "U_NAME", label: "Nama" },
-        { key: "SUPERUSER", label: "Superuser", fmt: badgeYN }, { key: "Locked", label: "Dikunci", fmt: badgeYN },
-        { key: "Branches", label: "Branch", fmt: v => tags(v) }, { key: "LastLogin", label: "Login terakhir" }, ...udfCols(d.users)];
-      // Excel: branch bisa lebih dari satu per user, jadi dipisah ke sheet "Branch Assignment" (sql/users/02_branches.sql)
-      const xlsx = exportSheets([{ name: "Users", cols: cols.filter(c => c.key !== "Branches"), rows: rowsOf(d.users) },
-        ...sqlSheets(d, { branches: "Branch Assignment" })], "User");
-      return section("users", "User SAP B1", xlsx + table(cols, rowsOf(d.users), { noExport: true }));
+        { key: "SUPERUSER", label: "Superuser", fmt: sapField(badgeYN) },
+        { key: "Locked", label: "Dikunci", fmt: sapField(badgeYN) },
+        { key: "Branches", label: "Branch", fmt: v => tags(v) },
+        ...udfCols(d.users)];
+      const teamError = team ? "" : '<p class="error" role="alert">Gagal memuat daftar user dari Excel tim.</p>';
+      const teamByCode = new Map((team || []).map(user => [user.code.toUpperCase(), user]));
+      const sapCodes = new Set(visible.map(user => user.USER_CODE.toUpperCase()));
+      const merged = visible.map(user => ({
+        ...user, Branches: mergedUserBranches(user.Branches, teamByCode.get(user.USER_CODE.toUpperCase()))
+      }));
+      if (Array.isArray(d.users?.rows)) {
+        for (const user of teamByCode.values()) {
+          if (!sapCodes.has(user.code.toUpperCase())) {
+            merged.push({ USER_CODE: user.code, U_NAME: user.name, Branches: mergedUserBranches(null, user), teamOnly: true });
+          }
+        }
+      }
+      merged.sort((a, b) => a.USER_CODE.localeCompare(b.USER_CODE, "en", { sensitivity: "base", numeric: true }));
+      const branchCol = colName(cols.findIndex(col => col.key === "Branches"));
+      const xlsx = exportSheets([
+        { name: "Users", cols, rows: merged, validations: [{
+          sqref: `${branchCol}2:${branchCol}${Math.max(500, merged.length + 1)}`,
+          formula: `'${BRANCH_OPTIONS_SHEET}'!$A$1:$A$${BRANCH_OPTIONS.length}`
+        }] },
+        { name: BRANCH_OPTIONS_SHEET, hidden: true, template: true, rows: BRANCH_OPTIONS.map(option => [option]) }
+      ], "User");
+      const note = hidden.length ? `<p class="src">${hidden.length} akun sistem disembunyikan: ${esc(hidden.join(", "))}</p>` : "";
+      const list = searchable("sap-users-list", cols, merged, { pageSizes: USER_PAGE_SIZES, search: false, noExport: true });
+      return section("users", "User SAP B1", teamError + xlsx + list + note);
     }
   },
 

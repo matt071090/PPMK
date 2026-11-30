@@ -1,0 +1,27 @@
+{
+  "_catatan": "Satu-satunya sumber pilihan PIC PPMK di Schedule (list user dari Excel tim). Tambah/ubah user di sini. Tidak membaca atau membuat user di SAP.",
+  "users": [
+    { "code": "ACC-STF1", "name": "Dewi", "trading": false, "komersial": true },
+    { "code": "ACC-STF2", "name": "Nanda", "trading": true, "komersial": false },
+    { "code": "AP-STF1", "name": "Fatma", "trading": true, "komersial": true },
+    { "code": "AP-STF2", "name": "Dhea", "trading": true, "komersial": true },
+    { "code": "AR-STF1", "name": "Niken", "trading": true, "komersial": true },
+    { "code": "CSH-STF1", "name": "Nina", "trading": true, "komersial": true },
+    { "code": "FIN-MGR1", "name": "Jumite", "trading": true, "komersial": true },
+    { "code": "KOM-ADM1", "name": "Lya", "trading": false, "komersial": true },
+    { "code": "KOM-MGR1", "name": "Mitha", "trading": false, "komersial": true },
+    { "code": "MD-STF1", "name": "Dhea", "trading": true, "komersial": true },
+    { "code": "MKT-MGR1", "name": "Iwan", "trading": true, "komersial": true },
+    { "code": "MKT-STF1", "name": "Iwan", "trading": false, "komersial": true },
+    { "code": "MKT-STF2", "name": "Okto", "trading": true, "komersial": true },
+    { "code": "PUR-MGR1", "name": "", "trading": true, "komersial": true },
+    { "code": "PUR-STF1", "name": "Monik", "trading": true, "komersial": true },
+    { "code": "TAX-STF1", "name": "Rofi", "trading": true, "komersial": true },
+    { "code": "TRD-MGR1", "name": "Binti", "trading": true, "komersial": false },
+    { "code": "TRD-WHS1", "name": "Iva", "trading": true, "komersial": false },
+    { "code": "AR-STF2", "name": "AR-STF2", "trading": null, "komersial": null },
+    { "code": "HO-WHS1", "name": "HO-WHS1", "trading": null, "komersial": null },
+    { "code": "MKT-STF3", "name": "MKT-STF3", "trading": null, "komersial": null },
+    { "code": "RPB-ADM1", "name": "RPB-ADM1", "trading": null, "komersial": null }
+  ]
+}
