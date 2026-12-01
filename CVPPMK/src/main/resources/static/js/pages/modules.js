@@ -91,6 +91,23 @@ function assetReadiness(d) {
   return section("readiness", "Kesiapan upload aset", body, { no: "2.13.0" });
 }
 
+// Export Asset Master Data: kolom = field layar Asset Master Data SAP, urut seperti di layar (query sql/fixed-asset/14_asset_export.sql).
+// Belum ada aset = file berisi header saja, bisa dipakai sebagai template.
+const ASSET_EXPORT_COLS = [
+  ["ItemCode", "Item No."], ["ItemName", "Description"], ["PrchseItem", "Purchasing Item"], ["SellItem", "Sales Item"],
+  ["ItemType", "Item Type"], ["ItmsGrpNam", "Item Group"],
+  ["BuyUnitMsr", "Purchasing UoM Name"], ["BLength1", "Purchasing Length"], ["BWidth1", "Purchasing Width"], ["BHeight1", "Purchasing Height"],
+  ["BVolume", "Purchasing Volume"], ["BWeight1", "Purchasing Weight"],
+  ["VatGourpSa", "Sales Tax Group"], ["SalUnitMsr", "Sales UoM Name"], ["SLength1", "Sales Length"], ["SWidth1", "Sales Width"],
+  ["SHeight1", "Sales Height"], ["SVolume", "Sales Volume"], ["SWeight1", "Sales Weight"],
+  ["InvntryUom", "Inventory UoM Name"],
+  ["AssetClass", "Asset Class"], ["InventryNo", "Inventory No."], ["AssetSerNo", "Serial Numbers"], ["Location", "Location"],
+  ["CapDate", "Capitalization Date"], ["DprArea", "Depreciation Area"],
+  ["ValidFrom", "Distr. Rule Valid From"], ["ValidTo", "Distr. Rule Valid To"], ["OcrCode", "Distr. Rule"]
+].map(([key, label]) => ({ key, label, num: /^[BS](Length1|Width1|Height1|Volume|Weight1)$/.test(key) ? 1 : 0 }));
+const assetExport = d => d.asset_export && d.asset_export.error ? `<div class="error">${esc(d.asset_export.error)}</div>`
+  : exportButton(ASSET_EXPORT_COLS, rowsOf(d.asset_export), "Asset Master Data").replace("Excel</button>", "Export Asset Master Data</button>");
+
 const one = r => rowsOf(r)[0] || {};
 const num = v => isEmpty(v) ? val(v) : esc((+v).toLocaleString("id-ID"));
 const codedCell = map => v => coded(map, v);
@@ -462,7 +479,7 @@ export const PAGES = {
   "fixed-asset": {
     lead: "Kelas aset tetap dan master data aset. Akun G/L aset tetap (account determination) ada di <a href=\"#/gl-determination\">G/L Account Determination</a>, tab Fixed Assets.",
     menu: "Administration › Setup › Fixed Assets › Asset Classes",
-    tables: ["OACS", "ACS1", "ODTP", "OADT", "OITM", "ITM7", "OFPR", "OLCT", "OITB", "NNM1", "OOCR", "OPRJ", "OACQ"],
+    tables: ["OACS", "ACS1", "ODTP", "OADT", "OITM", "ITM6", "ITM7", "OFPR", "OLCT", "OITB", "NNM1", "OOCR", "OPRJ", "OACQ"],
     checks(d) {
       const classes = rowsOf(d.classes), dtn = Object.fromEntries(rowsOf(d.determination).map(x => [x.Code, x])), out = [];
       // depreciation type tanpa penyusutan (mis. Tanah) tidak butuh akun penyusutan
@@ -498,7 +515,7 @@ export const PAGES = {
           { key: "UseLife", label: "Masa manfaat (bulan)", num: 1 }, { key: "Active", label: "Aktif", fmt: badgeYN }, ...udfCols(d.classes)], rowsOf(d.classes)),
           { no: "2.13.1", lead: "Satu kelas bisa punya beberapa depreciation area (mis. komersial dan fiskal). Setiap kelas terikat ke satu branch: prefix T- = CV-TRADING, K- = CV-KOMERSIAL. "
             + "Kolom Depreciation Type ikut menampilkan metode penyusutannya." })
-        + section("assets", "Fixed Asset Master Data", table([{ key: "ItemCode", label: "Kode Aset" }, { key: "ItemName", label: "Nama" },
+        + section("assets", "Fixed Asset Master Data", assetExport(d) + table([{ key: "ItemCode", label: "Kode Aset" }, { key: "ItemName", label: "Nama" },
           { key: "AssetClass", label: "Asset Class" }, { key: "ItmsGrpNam", label: "Item Group" }, { key: "DprArea", label: "Depreciation Area" },
           { key: "DprStart", label: "Mulai penyusutan" }, { key: "UsefulLife", label: "Masa manfaat (bulan)", num: 1 },
           { key: "DprType", label: "Depreciation Type", fmt: deprType }], rowsOf(d.assets)),

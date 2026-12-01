@@ -96,9 +96,18 @@ public class AddonController {
     @GetMapping("/data/{code:[A-Za-z0-9_]+}")
     @SuppressWarnings("unchecked")
     public Map<String, Object> data(@PathVariable String code) throws IOException {
+        return dataFor(code, jdbc, udf, section);
+    }
+
+    /**
+     * Isi objek add-on dari DB mana pun: jdbc/udf/section dari koneksi yang dipakai. Mode Bandingkan memanggil ini dengan koneksi
+     * DB sumber, jadi daftar tabel (OUDO/UDO1/OUTB) dan UDF (CUFD) dibaca dari DB sumber itu sendiri.
+     */
+    @SuppressWarnings("unchecked")
+    Map<String, Object> dataFor(String code, JdbcTemplate jdbc, UdfExpander udf, SectionController section) throws IOException {
         Map<String, Map<String, Object>> maps = (Map<String, Map<String, Object>>) mapping().getOrDefault("objects", Collections.emptyMap());
         Map<String, Object> obj = null;
-        for (Map<String, Object> o : objectList(maps)) if (code.equals(o.get("code"))) obj = o;
+        for (Map<String, Object> o : objectList(jdbc, maps)) if (code.equals(o.get("code"))) obj = o;
         if (obj == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Objek add-on " + code + " tidak ada di DB company ini.");
         Map<String, Object> results = new LinkedHashMap<>();
         for (Map<String, Object> t : (List<Map<String, Object>>) obj.get("tables")) {
@@ -168,6 +177,10 @@ public class AddonController {
 
     // UDO (header + child dari UDO1) + UDT No Object yang tidak dipakai UDO mana pun, digabung dengan mapping
     private List<Map<String, Object>> objectList(Map<String, Map<String, Object>> maps) {
+        return objectList(jdbc, maps);
+    }
+
+    private List<Map<String, Object>> objectList(JdbcTemplate jdbc, Map<String, Map<String, Object>> maps) {
         Map<String, String[]> outb = new HashMap<>();   // nama tabel -> [Descr, ObjectType]
         jdbc.query("SELECT \"TableName\", \"Descr\", TO_NVARCHAR(\"ObjectType\") FROM OUTB", rs -> {
             outb.put(rs.getString(1), new String[]{rs.getString(2), rs.getString(3)});

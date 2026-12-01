@@ -193,7 +193,16 @@ public class SetupController {
     }
 
     /** Koneksi JDBC ke DB sumber, read-only. Dicek dulu terhadap daftar yang diizinkan. */
-    private Connection openSource(String src) throws SQLException {
+    /** Schema/company DB dari sumber "same:SCHEMA" yang diizinkan; null untuk sumber lain (conn:) karena Service Layer hanya satu server. */
+    String sameSchemaOf(String src) {
+        if (src == null || !src.startsWith("same:")) return null;
+        String schema = src.substring(5);
+        if (!SCHEMA.matcher(schema).matches() || !sameServerSchemas(targetSchema()).contains(schema))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Schema sumber '" + schema + "' tidak diizinkan");
+        return schema;
+    }
+
+    Connection openSource(String src) throws SQLException {   // package-private: dipakai CompareController
         Connection con;
         if (src.startsWith("same:")) {
             String schema = src.substring(5);

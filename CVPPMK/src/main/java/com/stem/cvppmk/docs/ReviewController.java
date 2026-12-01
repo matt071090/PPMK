@@ -23,8 +23,10 @@ import java.util.regex.Pattern;
 /**
  * Review manual per halaman: status (sesuai / belum sesuai / belum direview), catatan, dan exclusion temuan otomatis.
  * Semua perubahan dicatat sebagai log CSV (waktu, editor, halaman, aksi, nilai lama → baru); state terkini dihitung dari log itu.
- * - File log per build: {docs.data.dir}/review-log-{waktu build}.csv. Build baru = file baru (kosong), file build lama dihapus saat start.
+ * - War: file log per build, {docs.data.dir}/review-log-{waktu build}.csv. Build baru = file baru (kosong), file build lama dihapus saat start.
  *   Lokasi folder: lihat DataFiles.
+ * - Mode debug: satu file tetap docs.review.file (default ./review-data/review-log.csv), tidak pernah dihapus.
+ *   Tiban dengan review-log-*.csv dari server supaya debug memakai data review yang sama dengan production.
  * - Edit review boleh di war juga (user client menyatakan data sudah sesuai), wajib nama editor.
  * Remarks (catatan project internal STEM) hanya di mode dev, disimpan di docs.remarks.file (default ./remarks.json).
  */
@@ -45,10 +47,16 @@ public class ReviewController {
 
     public ReviewController(@Value("${docs.data.dir:}") String dataDir,
                             @Value("${docs.remarks.file:remarks.json}") String remarksFile,
+                            @Value("${docs.review.file:review-data/review-log.csv}") String reviewFile,
                             @Value("${docs.edit.enabled:true}") boolean editable,
                             ObjectProvider<BuildProperties> build) throws IOException {
-        // review dikosongkan setiap build: log milik build lain dihapus (lihat DataFiles)
-        this.logFile = DataFiles.perBuild(DataFiles.dir(dataDir), "review-log", "csv", DataFiles.buildId(build.getIfAvailable()));
+        // war: review dikosongkan setiap build, log milik build lain dihapus (lihat DataFiles). Debug: file tetap, tidak ikut direset.
+        if (editable) {
+            this.logFile = Paths.get(reviewFile).toAbsolutePath();
+            Files.createDirectories(logFile.getParent());
+        } else {
+            this.logFile = DataFiles.perBuild(DataFiles.dir(dataDir), "review-log", "csv", DataFiles.buildId(build.getIfAvailable()));
+        }
         this.remarksFile = Paths.get(remarksFile).toAbsolutePath();
         this.editable = editable;
 

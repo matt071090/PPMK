@@ -65,7 +65,7 @@
   { "id": "landed-costs", "tier": "D", "kind": "data", "title": "Landed Cost", "doc": "landed-cost", "ref": "2.8", "template": "T21",
     "entity": "LandedCostsCodes", "keyField": "Code", "keyString": true, "match": ["Code"], "required": ["Code", "Name", "LandedCostsAllocationAccount"],
     "accounts": ["LandedCostsAllocationAccount"], "requires": ["Chart of Accounts"],
-    "note": "AllocationBy belum ikut di-upload: kode OALC.OhType belum dicocokkan ke enum Service Layer." },
+    "note": "AllocationBy ikut di-upload: OhType F = Cash Value Before Customs, Q = Quantity. OhType lain belum dicocokkan (AllocationBy kosong)." },
   { "id": "item-groups", "tier": "D", "kind": "data", "title": "Item Group", "doc": "item-groups", "ref": "3.1", "template": "T05",
     "entity": "ItemGroups", "keyField": "Number", "match": ["GroupName"], "required": ["GroupName"], "requires": ["Chart of Accounts"],
     "accounts": ["InventoryAccount", "CostAccount", "RevenuesAccount", "ReturningAccount", "ExpensesAccount", "TransfersAccount", "VarianceAccount",

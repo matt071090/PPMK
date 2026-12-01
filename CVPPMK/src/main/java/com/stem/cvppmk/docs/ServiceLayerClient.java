@@ -16,7 +16,6 @@ import javax.net.ssl.X509TrustManager;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.lang.reflect.Field;
 import java.net.HttpURLConnection;
 import java.net.ProtocolException;
 import java.net.URL;
@@ -56,6 +55,11 @@ public class ServiceLayerClient {
         this.password = password;
         this.trustAllCerts = trustAllCerts;
         this.json = json;
+    }
+
+    /** Client baru untuk company DB lain di Service Layer yang sama (user & password sama). Dipakai Bandingkan, hanya baca. */
+    public ServiceLayerClient forCompany(String db) {
+        return new ServiceLayerClient(baseUrl, db, username, password, trustAllCerts, json);
     }
 
     public boolean configured() {
@@ -156,25 +160,16 @@ public class ServiceLayerClient {
         }
     }
 
-    /** HttpURLConnection di Java 8 menolak PATCH; method diisi lewat reflection (juga ke delegate koneksi HTTPS). */
+    /**
+     * HttpURLConnection menolak PATCH (Java 8 maupun 17+), jadi PATCH dikirim sebagai POST + X-HTTP-Method-Override,
+     * yang didukung Service Layer. Tanpa reflection: reflection ke HttpURLConnection.method diblokir mulai Java 17.
+     */
     private static void setMethod(HttpURLConnection con, String method) throws ProtocolException {
-        try {
+        if ("PATCH".equals(method)) {
+            con.setRequestMethod("POST");
+            con.setRequestProperty("X-HTTP-Method-Override", "PATCH");
+        } else {
             con.setRequestMethod(method);
-        } catch (ProtocolException e) {
-            try {
-                Field f = HttpURLConnection.class.getDeclaredField("method");
-                f.setAccessible(true);
-                f.set(con, method);
-                try {
-                    Field d = con.getClass().getDeclaredField("delegate");
-                    d.setAccessible(true);
-                    f.set(d.get(con), method);
-                } catch (NoSuchFieldException ignore) {
-                    // koneksi HTTP biasa, tanpa delegate
-                }
-            } catch (ReflectiveOperationException r) {
-                throw e;
-            }
         }
     }
 
