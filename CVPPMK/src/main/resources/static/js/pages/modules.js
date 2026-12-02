@@ -325,9 +325,7 @@ function listDetail(id, rows, o) {
     // Field kosong di panel detail disembunyikan (catatan jumlah + toggle per browser, kunci fields:<id>); daftar kiri tidak berubah.
     const prefKey = `fields:${o.prefId || id}`;
     const decorate = () => {
-      const n = $$("[data-blank]", pane).reduce((a, x) => a + (+x.dataset.blank || 0), 0), shown = emptyPreference(prefKey);
-      pane.classList.toggle("hide-empty-fields", !shown);
-      if (n) pane.insertAdjacentHTML("afterbegin", `<div class="colbar md-emptybar"><span data-empty-note="${n}">${n} field kosong ${shown ? "ditampilkan" : "disembunyikan"}</span><label><input type="checkbox" data-empty-fields="${esc(prefKey)}"${shown ? " checked" : ""}> Tampilkan field kosong</label></div>`);
+      pane.classList.remove("hide-empty-fields");   // field kosong di panel detail selalu tampil (samakan dengan prod), tanpa toggle
     };
     const show = el => { all.forEach(x => x.classList.toggle("on", x === el)); pane.innerHTML = o.detail(rows[+el.dataset.i]); decorate(); };
     const apply = () => {

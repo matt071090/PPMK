@@ -84,8 +84,7 @@ function navSubcats(list) {
 function buildNav() {
   $("#nav").innerHTML = `
     <div class="progress-box"><div class="lbl"><span>Menu sudah sesuai</span><b id="rv-count"></b></div>
-      <div class="bar"><div id="rv-ok"></div><div id="rv-nok"></div></div></div>
-    ${addonState.objects ? `<div class="empty-menu-toggle"><label><input type="checkbox" id="addon-show-empty" ${emptyPreference("addon-menu") ? "checked" : ""}> Tampilkan yang kosong</label><small>${addonState.objects.filter(o => o.shown && !addonHasData(o)).length} menu Addon kosong${emptyPreference("addon-menu") ? "" : " disembunyikan"}</small></div>` : ""}
+      <div class="bar"><div id="rv-ok"></div><div id="rv-nok"></div></div></div>
     ${chapters.map(ch => {
       const flat = ch.pages.length === 1;
       if (flat) { // bab satu halaman: tampil sebagai satu tautan saja
