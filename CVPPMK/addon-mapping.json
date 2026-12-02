@@ -13,7 +13,8 @@
     },
     "STEM_BOMMAP" : {
       "cat" : "STEM Addon",
-      "master" : true
+      "master" : true,
+      "hide" : true
     },
     "STEM_BONUSTYPE" : {
       "cat" : "Farm Breeding"

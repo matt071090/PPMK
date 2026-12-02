@@ -5,6 +5,10 @@ import { company } from "../company.js";
 import { mainTable, tableName, tableModule } from "../sap-tables.js";
 import { $, $$, onMount, esc, val, badgeYN, coded, rowsOf, isEmpty, section, callouts, kv, settings, table, tabs, searchable, tags, udfCols, expandList, exportButton, exportSheets, sqlSheets, autoCols, VALUATION, GL_METHOD } from "../ui.js";
 import { SP_PAGE } from "./sp-validation.js";
+import { TEMPLATES, buildTemplate } from "../templates.js";
+import { download, S, xlsxBlob } from "../xlsx.js";
+import { BOM_SPEC, BOM_MAP_SPEC, flatRows, flatValidations, toSlJson, colLetter } from "../bom-flat.js";
+import { readXlsx } from "../xlsx-read.js";
 import { addonState } from "./addon.js";
 
 // ---------- kesiapan upload aset: data pendukung yang harus ada + hasil query SELECT-nya; keputusan tetap di manusia ----------
@@ -92,6 +96,23 @@ function assetReadiness(d) {
     + callouts(decide);
   return section("readiness", "Kesiapan upload aset", body, { no: "2.13.0" });
 }
+
+// Export Asset Master Data: kolom = field layar Asset Master Data SAP, urut seperti di layar (query sql/fixed-asset/14_asset_export.sql).
+// Belum ada aset = file berisi header saja, bisa dipakai sebagai template.
+const ASSET_EXPORT_COLS = [
+  ["ItemCode", "Item No."], ["ItemName", "Description"], ["PrchseItem", "Purchasing Item"], ["SellItem", "Sales Item"],
+  ["ItemType", "Item Type"], ["ItmsGrpNam", "Item Group"],
+  ["BuyUnitMsr", "Purchasing UoM Name"], ["BLength1", "Purchasing Length"], ["BWidth1", "Purchasing Width"], ["BHeight1", "Purchasing Height"],
+  ["BVolume", "Purchasing Volume"], ["BWeight1", "Purchasing Weight"],
+  ["VatGourpSa", "Sales Tax Group"], ["SalUnitMsr", "Sales UoM Name"], ["SLength1", "Sales Length"], ["SWidth1", "Sales Width"],
+  ["SHeight1", "Sales Height"], ["SVolume", "Sales Volume"], ["SWeight1", "Sales Weight"],
+  ["InvntryUom", "Inventory UoM Name"],
+  ["AssetClass", "Asset Class"], ["InventryNo", "Inventory No."], ["AssetSerNo", "Serial Numbers"], ["Location", "Location"],
+  ["CapDate", "Capitalization Date"], ["DprArea", "Depreciation Area"],
+  ["ValidFrom", "Distr. Rule Valid From"], ["ValidTo", "Distr. Rule Valid To"], ["OcrCode", "Distr. Rule"]
+].map(([key, label]) => ({ key, label, num: /^[BS](Length1|Width1|Height1|Volume|Weight1)$/.test(key) ? 1 : 0 }));
+const assetExport = d => d.asset_export && d.asset_export.error ? `<div class="error">${esc(d.asset_export.error)}</div>`
+  : exportButton(ASSET_EXPORT_COLS, rowsOf(d.asset_export), "Asset Master Data").replace("Excel</button>", "Export Asset Master Data</button>");
 
 const one = r => rowsOf(r)[0] || {};
 const num = v => isEmpty(v) ? val(v) : esc((+v).toLocaleString("id-ID"));
@@ -218,6 +239,82 @@ function udfObjects(fields) {
   }).sort((a, b) => UDF_CATS.indexOf(a.cat) - UDF_CATS.indexOf(b.cat) || a.name.localeCompare(b.name));
 }
 
+// ---------- 3.7 Bill of Material & 3.8 BOM Mapping: daftar header, klik baris untuk komponen, Excel header + komponen ----------
+// pickCols: kolom dari hasil query menurut daftar key (urut sesuai daftar; key yang tidak ada dilewati)
+const pickCols = (res, keys) => { const all = autoCols(res); return keys.map(k => all.find(c => c.key === k)).filter(Boolean).map(c => c.fmt ? c : { ...c, fmt: v => dash(v) }); };
+// o: { id, title, h, l (hasil query), linkH, linkL, headKeys, lineKeys, placeholder,
+//      tpl: { no (nomor template di templates.js), head(r) / line(r, h) -> objek berkunci nama field SL, udf (pakai UDF dari query), cek: [sheet "Cek"] } }
+const XICON = `<svg width="13" height="13" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m0 0l-4-4m4 4l4-4M4 16h12" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const cekSheet = (name, cols, rows) => ({ name, template: true, freeze: { row: 1, col: 0 }, cols: cols.map(() => ({ width: 26 })),
+  rows: [cols.map(v => ({ v, s: S.LABEL })), ...rows] });
+function headLines(o) {
+  const hr = rowsOf(o.h), lr = rowsOf(o.l), by = new Map();
+  lr.forEach(r => { const k = r[o.linkL]; if (!by.has(k)) by.set(k, []); by.get(k).push(r); });
+  const linesOf = r => by.get(r[o.linkH]) || [];
+  const lineCols = pickCols(o.l, o.lineKeys);
+  const cols = [...pickCols(o.h, o.headKeys), { key: "_n", label: "Komponen", num: true, fmt: (_, r) => String(linesOf(r).length) }];
+  const detail = r => linesOf(r).length ? table(lineCols, linesOf(r), { noExport: true }) : `<p class="muted">Belum ada baris komponen.</p>`;
+  // UDF dengan valid values tampil "kode - deskripsi" di halaman; template butuh kodenya saja
+  const codesOnly = (meta, rows) => { const ms = (meta || []).filter(u => u.values && u.values.length);
+    return !ms.length ? rows : rows.map(r => { const x = { ...r };
+      ms.forEach(u => { const v = x[u.col]; if (v === null || v === undefined || v === "") return;
+        const exact = u.values.find(c => String(v) === String(c));
+        const c = exact !== undefined ? exact : u.values.filter(c => String(v).startsWith(c + " - ")).sort((a, b) => String(b).length - String(a).length)[0];
+        if (c !== undefined) x[u.col] = c; });
+      return x; }); };
+  const hn = codesOnly(o.h.udf, hr), ln = codesOnly(o.l.udf, lr), hById = new Map(hn.map(r => [r[o.linkH], r]));
+  onMount(() => {
+    // Excel satu sheet: header dan komponen dalam satu tabel, komponen di-grup di bawah header (tombol +/- per header di Excel)
+    const fb = $(`[data-flatx="${o.id}"]`); if (fb) fb.onclick = () => {
+      try {
+        // data asli (UDF tampil "kode - nama"), supaya cocok dengan pilihan dropdown; converter SL mengambil kodenya saja
+        const byH = new Map(); lr.forEach(r => { const k = r[o.linkL]; if (!byH.has(k)) byH.set(k, []); byH.get(k).push(r); });
+        // sheet kedua: daftar item non asset yang aktif (ItemCode, ItemName) sebagai referensi kode komponen
+        const items = o.items ? rowsOf(o.items).map(r => [r.ItemCode ?? "", r.ItemName ?? ""]) : [];
+        const res = o.resources ? rowsOf(o.resources).map(r => [r.ResCode ?? "", r.ResName ?? ""]) : [];
+        const { rows, rowInfo } = flatRows(o.flat, hr, h => byH.get(h[o.linkH]) || [], true, items.length > 0);   // komponen tertutup (grup bisa dibuka di Excel)
+        const dd = flatValidations(o.flat, o.h.udf, o.l.udf, rows.length);
+        if (items.length && o.flat.lookup) {
+          // kode komponen: tipe Resource -> daftar resource master (sheet Resource), tipe lain -> daftar item (sheet Item)
+          const lk = o.flat.lookup, L = colLetter(o.flat.cols.findIndex(c => c.label === lk.code) + 1), T = colLetter(o.flat.cols.findIndex(c => c.label === lk.type) + 1);
+          dd.validations.push({ sqref: `${L}2:${L}${rows.length}`,
+            formula: `INDIRECT(IF($${T}2="${lk.resourceValue}","Resource!$A$2:$A$${res.length + 1}","Item!$A$2:$A$${items.length + 1}"))` });
+        }
+        const sheets = [{ name: o.title, rows, rowInfo, freeze: null, validations: dd.validations }];
+        if (items.length) {
+          sheets.push({ name: "Item", rows: [["ItemCode", "ItemName"], ...items] });
+          sheets.push({ name: "Resource", rows: [["ResCode", "ResName"], ...res] });
+        }
+        const blob = xlsxBlob(sheets);
+        if (dd.skipped.length) console.warn("Dropdown dilewati (terlalu panjang):", dd.skipped);
+        download(blob, `${company.name} - ${o.title} (satu sheet).xlsx`);
+      } catch (e) { alert(`Gagal membuat Excel: ${e.message}`); }
+    };
+    // Cek file 1 sheet (hanya baca, tidak menulis ke SAP): hasil konversi ke JSON Service Layer ditampilkan dulu
+    const up = $(`[data-flatup="${o.id}"]`); if (up) up.onchange = async e => {
+      const file = e.target.files[0], box = $(`[data-flatprev="${o.id}"]`); if (!file || !box) return;
+      box.innerHTML = `<p class="muted">Membaca file…</p>`;
+      try {
+        const [sh] = await readXlsx(file);
+        const head = sh.rows[0] || [];
+        if (!head.includes("Baris")) throw new Error(`File ini bukan hasil "1 sheet" (kolom "Baris" tidak ada di baris 1).`);
+        const objs = sh.rows.slice(1).filter(r => r.some(c => c !== "" && c !== null)).map(r => Object.fromEntries(head.map((k, i) => [k, r[i] ?? ""])));
+        const { payloads, errors } = toSlJson(objs, o.flat);
+        const nLines = payloads.reduce((a, p) => a + p[o.flat.lines].length, 0);
+        box.innerHTML = `<div class="${errors.length ? "callout warn" : "callout"}"><b>Cek file ${esc(file.name)}</b>: ${payloads.length} dokumen, ${nLines} baris komponen,
+          ${errors.length} error. Belum ada yang dikirim ke SAP.${errors.length ? `<ul>${errors.slice(0, 20).map(x => `<li>${esc(x)}</li>`).join("")}</ul>${errors.length > 20 ? `<small>…dan ${errors.length - 20} lagi</small>` : ""}` : ""}</div>
+          <details><summary>Contoh JSON dokumen pertama</summary><pre class="mono" style="white-space:pre-wrap;max-height:320px;overflow:auto">${esc(JSON.stringify(payloads[0] || {}, null, 2))}</pre></details>`;
+      } catch (err) { box.innerHTML = `<div class="error">${esc(err.message)}</div>`; }
+    };
+  });
+  return `<div class="xbar">`
+    + (o.flat ? `<button type="button" class="xbtn" data-flatx="${o.id}" title="Satu sheet: header dan komponen dalam satu tabel, komponen bisa di-expand/collapse per header di Excel">${XICON}Excel (1 sheet, expand/collapse)</button>` : "")
+    + (o.flat ? `<label class="xbtn" title="Pilih file Excel 1 sheet hasil export, cek hasil konversinya ke JSON (belum dikirim ke SAP)">${XICON}Cek file 1 sheet…<input type="file" accept=".xlsx" data-flatup="${o.id}" hidden></label>` : "")
+    + `</div>` + (o.flat ? `<div data-flatprev="${o.id}"></div>` : "")
+    + expandList(o.id, cols, hr, { expand: detail, lazy: true, noExport: true, placeholder: o.placeholder });
+}
+const qErr = (...rs) => rs.filter(r => r && r.error).map(r => `<div class="error">Data gagal dibaca dari DB. Coba muat ulang halaman.<br><small>${esc(r.error)}</small></div>`).join("");
+
 // ---------- tampilan master data: daftar kiri + detail kanan (dipakai BP & Item) ----------
 // o.item(r): isi baris daftar · o.text(r): teks yang dicari · o.detail(r): isi panel kanan · o.dim(r): baris redup (inactive)
 // o.chips: [{ label, test, title }] (chip pertama = semua) · o.select: { label, options: [[nilai, teks]], key(r) }
@@ -245,9 +342,7 @@ function listDetail(id, rows, o) {
     // Field kosong di panel detail disembunyikan (catatan jumlah + toggle per browser, kunci fields:<id>); daftar kiri tidak berubah.
     const prefKey = `fields:${o.prefId || id}`;
     const decorate = () => {
-      const n = $$("[data-blank]", pane).reduce((a, x) => a + (+x.dataset.blank || 0), 0), shown = emptyPreference(prefKey);
-      pane.classList.toggle("hide-empty-fields", !shown);
-      if (n) pane.insertAdjacentHTML("afterbegin", `<div class="colbar md-emptybar"><span data-empty-note="${n}">${n} field kosong ${shown ? "ditampilkan" : "disembunyikan"}</span><label><input type="checkbox" data-empty-fields="${esc(prefKey)}"${shown ? " checked" : ""}> Tampilkan field kosong</label></div>`);
+      pane.classList.remove("hide-empty-fields");   // field kosong di panel detail selalu tampil (samakan dengan prod), tanpa toggle
     };
     const show = el => { all.forEach(x => x.classList.toggle("on", x === el)); pane.innerHTML = o.detail(rows[+el.dataset.i]); decorate(); };
     const apply = () => {
@@ -483,7 +578,7 @@ export const PAGES = {
   "fixed-asset": {
     lead: "Kelas aset tetap dan master data aset. Akun G/L aset tetap (account determination) ada di <a href=\"#/gl-determination\">G/L Account Determination</a>, tab Fixed Assets.",
     menu: "Administration › Setup › Fixed Assets › Asset Classes",
-    tables: ["OACS", "ACS1", "ODTP", "OADT", "OITM", "ITM7", "OFPR", "OLCT", "OITB", "NNM1", "OOCR", "OPRJ", "OACQ"],
+    tables: ["OACS", "ACS1", "ODTP", "OADT", "OITM", "ITM6", "ITM7", "OFPR", "OLCT", "OITB", "NNM1", "OOCR", "OPRJ", "OACQ"],
     checks(d) {
       const classes = rowsOf(d.classes), dtn = Object.fromEntries(rowsOf(d.determination).map(x => [x.Code, x])), out = [];
       // depreciation type tanpa penyusutan (mis. Tanah) tidak butuh akun penyusutan
@@ -519,7 +614,7 @@ export const PAGES = {
           { key: "UseLife", label: "Masa manfaat (bulan)", num: 1 }, { key: "Active", label: "Aktif", fmt: badgeYN }, ...udfCols(d.classes)], rowsOf(d.classes), { keep: ["AcctDtn"] }),
           { no: "2.13.1", lead: "Satu kelas bisa punya beberapa depreciation area (mis. komersial dan fiskal). Setiap kelas terikat ke satu branch: prefix T- = CV-TRADING, K- = CV-KOMERSIAL. "
             + "Kolom Depreciation Type ikut menampilkan metode penyusutannya." })
-        + section("assets", "Fixed Asset Master Data", table([{ key: "ItemCode", label: "Kode Aset" }, { key: "ItemName", label: "Nama" },
+        + section("assets", "Fixed Asset Master Data", assetExport(d) + table([{ key: "ItemCode", label: "Kode Aset" }, { key: "ItemName", label: "Nama" },
           { key: "AssetClass", label: "Asset Class" }, { key: "ItmsGrpNam", label: "Item Group" }, { key: "DprArea", label: "Depreciation Area" },
           { key: "DprStart", label: "Mulai penyusutan" }, { key: "UsefulLife", label: "Masa manfaat (bulan)", num: 1 },
           { key: "DprType", label: "Depreciation Type", fmt: deprType }], rowsOf(d.assets), { keep: ["DprArea", "DprStart", "UsefulLife"] }),
@@ -648,7 +743,7 @@ export const PAGES = {
       const xlsx = exportSheets(sqlSheets(d, { xl_general: "General", xl_contacts: "Contact Persons", xl_addresses: "Addresses",
         xl_payment_terms: "Payment Terms", xl_bank_accounts: "Bank Accounts", xl_payment_run: "Payment Run",
         xl_accounting_general: "Accounting - General", xl_accounting_tax: "Accounting - Tax", xl_wtax_codes: "WTax Codes",
-        xl_branch_assignment: "Branch Assignment" }), "BP Master Data", { prefKey: "fields:bp" });
+        xl_branch_assignment: "Branch Assignment", xl_groups: "BP Group" }), "BP Master Data", { prefKey: "fields:bp" });
       // Shipping Type hanya dipakai di BP (tab General), jadi ditampilkan di halaman ini
       const ships = rowsOf(d.shipping).map(x => ({ ...x, Used: bp.filter(b => b.ShipType === x.TrnspName).length }));
       const shipping = section("shipping", "Shipping Type", table([{ key: "TrnspCode", label: "Kode", num: 1 }, { key: "TrnspName", label: "Shipping Type" },
@@ -658,7 +753,7 @@ export const PAGES = {
       return shipping + section("list", "Business Partner", xlsx + tabs("bp", Object.entries(BP_TYPE).map(([t, name]) => [name, tab(t, name)])),
         { lead: "Pilih group di chip atas untuk menyaring, lalu klik BP di daftar kiri untuk melihat detailnya seperti layar BP Master Data. "
           + "Arahkan kursor ke chip group untuk melihat price list default-nya. Tombol Excel mengunduh BP Master Data per tab layar SAP: "
-          + "General, Contact Persons, Addresses, Payment Terms, Bank Accounts, Payment Run, Accounting - General, Accounting - Tax, WTax Codes, Branch Assignment." });
+          + "General, Contact Persons, Addresses, Payment Terms, Bank Accounts, Payment Run, Accounting - General, Accounting - Tax, WTax Codes, Branch Assignment, dan BP Group (daftar Customer/Vendor Group)." });
     }
   },
 
@@ -674,6 +769,94 @@ export const PAGES = {
       { key: "BaseName", label: "Base Price List" }, { key: "Factor", label: "Faktor", num: 1, fmt: v => isEmpty(v) ? val(v) : esc(String(+v)) },
       { key: "PrimCurr", label: "Mata uang" }, { key: "IsGrossPrc", label: "Gross price", fmt: badgeYN }, { key: "ValidFor", label: "Aktif", fmt: badgeYN },
       ...udfCols(d.lists)], rowsOf(d.lists)))
+  },
+
+  "bom": {
+    lead: "Bill of Material (OITT header, ITT1 komponen) beserta UDF-nya. Kolom Mapping menunjukkan apakah BOM sudah punya BOM Mapping (UDF U_STEM_BOMMappNum menunjuk Doc No. di halaman 3.8). Klik baris untuk melihat komponennya.",
+    menu: "Production › Bill of Materials",
+    tables: ["OITT", "ITT1", "OITM", "CUFD", "UFD1"],
+    checks(d) {
+      const h = rowsOf(d.bom), l = rowsOf(d.lines); if (!h.length) return [];
+      const withLines = new Set(l.map(r => r["BOM Code"])), out = [], n = x => x.toLocaleString("id-ID");
+      const noMap = h.filter(r => r["Mapping Status"] !== "Ada").length, noLine = h.filter(r => !withLines.has(r["BOM Code"])).map(r => r["BOM Code"]);
+      const badItem = l.filter(r => r["Component Type"] === "Item" && r["Item Exists"] === "N").length;
+      const frozen = l.filter(r => r["Item Inactive"] === "Y").length, hFrozen = h.filter(r => r["Item Inactive"] === "Y").length;
+      if (noMap) out.push(["warn", `${n(noMap)} BOM belum punya BOM Mapping yang cocok (Mapping Doc No. kosong atau tidak ditemukan di 3.8).`, ["#/bom-mapping", "3.8 BOM Mapping"]]);
+      if (noLine.length) out.push(["warn", `BOM tanpa komponen: ${noLine.slice(0, 10).join(", ")}${noLine.length > 10 ? ` dan ${n(noLine.length - 10)} lainnya` : ""}.`]);
+      if (badItem) out.push(["danger", `${n(badItem)} baris komponen memakai item yang tidak ada di Item Master Data.`]);
+      if (frozen) out.push(["warn", `${n(frozen)} baris komponen memakai item inactive.`]);
+      if (hFrozen) out.push(["warn", `${n(hFrozen)} BOM milik item inactive.`]);
+      return out;
+    },
+    render(d) {
+      const h = rowsOf(d.bom), l = rowsOf(d.lines), mapped = h.filter(r => r["Mapping Status"] === "Ada").length;
+      const types = [...new Set(h.map(r => r["BOM Type"]))].join(", ") || "–";
+      return qErr(d.bom, d.lines)
+        + kpis([[h.length, "Total BOM"], [l.length, "Baris komponen"], [mapped, "Sudah ada mapping"], [h.length - mapped, "Belum ada mapping"], [types, "Tipe BOM"]])
+        + section("list", "Daftar Bill of Material", headLines({
+            id: "bom-v", title: "Bill of Material", h: d.bom, l: d.lines, items: d.items, resources: d.resources, linkH: "BOM Code", linkL: "BOM Code",
+            tpl: {
+              no: "29", udf: true,
+              head: r => ({ ...r, TreeCode: r["BOM Code"], TreeType: r["BOM Type"], Quantity: r.Quantity, Warehouse: r["Whse for Finished Product"], PriceList: r["Price List"], Project: r.Project,
+                DistributionRule: r["Distribution Rule 1"], DistributionRule2: r["Distribution Rule 2"], DistributionRule3: r["Distribution Rule 3"],
+                DistributionRule4: r["Distribution Rule 4"], DistributionRule5: r["Distribution Rule 5"] }),
+              line: r => ({ ...r, TreeCode: r["BOM Code"], ItemType: r["Component Type"], ItemCode: r.Component, Quantity: r.Quantity, Warehouse: r.Warehouse,
+                IssueMethod: r["Issue Method"], Price: r.Price, Currency: r.Currency, PriceList: r["Price List"],
+                DistributionRule: r["Distribution Rule 1"], DistributionRule2: r["Distribution Rule 2"], DistributionRule3: r["Distribution Rule 3"],
+                DistributionRule4: r["Distribution Rule 4"], DistributionRule5: r["Distribution Rule 5"] }),
+              cek: (hr, lr) => [
+                cekSheet("Cek BOM", ["BOM Code", "Item Name", "Mapping Doc No.", "Mapping Status", "Item Exists", "Item Inactive", "Created", "Updated"],
+                  hr.map(r => [r["BOM Code"], r["Item Name"], r["Mapping Doc No."], r["Mapping Status"], r["Item Exists"], r["Item Inactive"], r.Created, r.Updated])),
+                cekSheet("Cek Komponen", ["BOM Code", "No.", "Component", "Description", "Item Exists", "Item Inactive"],
+                  lr.filter(r => r["Item Exists"] === "N" || r["Item Inactive"] === "Y").map(r => [r["BOM Code"], r["No."], r.Component, r.Description, r["Item Exists"], r["Item Inactive"]]))]
+            },
+            headKeys: ["BOM Code", "Item Name", "BOM Type", "Quantity", "Whse for Finished Product", "U_ST_ProduceBy", "Mapping Doc No.", "Mapping Status", "Updated"],
+            lineKeys: ["No.", "Component Type", "Component", "Description", "Quantity", "UoM", "Warehouse", "Issue Method", "Price", "Currency", "U_STEM_WC_ID"],
+            flat: BOM_SPEC,   // satu sheet: kolom & pemetaan JSON SL ada di bom-flat.js
+            placeholder: "Cari kode / nama BOM…"
+          }), { lead: "Klik baris untuk membuka komponennya. Excel: sheet pertama header dan komponen dalam satu tabel (komponen di-grup di bawah header, +/- di Excel; sel abu-abu tidak berlaku untuk jenis baris itu). Sheet Item dan Resource berisi item non asset dan resource yang aktif (kode dan nama) sebagai referensi dropdown." });
+    }
+  },
+
+  "bom-mapping": {
+    lead: "BOM Mapping (UDO STEM_BOMMAP, header @STEM_BOMMAPPINGH, komponen @STEM_BOMMAPPINGD). Isinya salinan struktur BOM dengan Warehouse dan Distribution Rule; SP validasi mewajibkan keduanya terisi saat dokumen ditambah atau diubah. Klik baris untuk melihat komponennya.",
+    menu: "Add-on STEM › BOM_Mapping (UDO STEM_BOMMAP)",
+    tables: ["@STEM_BOMMAPPINGH", "@STEM_BOMMAPPINGD", "OITT", "CUFD"],
+    checks(d) {
+      const h = rowsOf(d.header), l = rowsOf(d.detail); if (!h.length) return [];
+      const out = [], n = x => x.toLocaleString("id-ID");
+      // cek kolom UDF hanya kalau UDF-nya ada di CUFD company ini (kalau tidak, semua baris terhitung "kosong")
+      const hu = c => (d.header.udf || []).some(u => u.col === c), du = c => (d.detail.udf || []).some(u => u.col === c);
+      const noBom = h.filter(r => r["BOM di OITT"] !== "Ada").length, unlinked = h.filter(r => r["BOM di OITT"] === "Ada" && r["Terhubung ke BOM"] !== "Y").length;
+      const noWh = hu("U_ToWH") ? h.filter(r => isEmpty(r.U_ToWH)).length : 0;
+      const noOcr = hu("U_OcrCode") ? h.filter(r => ["U_OcrCode", "U_OcrCode2", "U_OcrCode3", "U_OcrCode4", "U_OcrCode5"].every(k => isEmpty(r[k]))).length : 0;
+      const lWh = du("U_Warehouse") ? l.filter(r => isEmpty(r.U_Warehouse)).length : 0;
+      if (noBom) out.push(["warn", `${n(noBom)} mapping tidak punya BOM dengan kode yang sama di OITT.`, ["#/bom", "3.7 Bill of Material"]]);
+      if (unlinked) out.push(["warn", `${n(unlinked)} mapping punya BOM di OITT, tetapi BOM itu tidak menunjuk Doc No. mapping ini (U_STEM_BOMMappNum berbeda atau kosong).`, ["#/bom", "3.7 Bill of Material"]]);
+      if (noWh) out.push(["warn", `${n(noWh)} header tanpa Warehouse (U_ToWH), padahal wajib di SP validasi.`]);
+      if (noOcr) out.push(["warn", `${n(noOcr)} header tanpa Distribution Rule, padahal wajib di SP validasi.`]);
+      if (lWh) out.push(["warn", `${n(lWh)} baris komponen tanpa Warehouse, padahal wajib di SP validasi.`]);
+      return out;
+    },
+    render(d) {
+      const h = rowsOf(d.header), l = rowsOf(d.detail), linked = h.filter(r => r["Terhubung ke BOM"] === "Y").length;
+      return qErr(d.header, d.detail)
+        + kpis([[h.length, "Total BOM Mapping"], [l.length, "Baris komponen"], [linked, "Terhubung ke BOM"], [h.length - linked, "Belum terhubung"]])
+        + section("list", "Daftar BOM Mapping", headLines({
+            id: "bomm-v", title: "BOM Mapping", h: d.header, l: d.detail, items: d.items, resources: d.resources, linkH: "DocEntry", linkL: "DocEntry",
+            tpl: {
+              no: "30",
+              head: r => ({ ...r, _DocNo: r["Doc No."] }),
+              line: (r, h) => ({ ...r, _DocNo: h ? h["Doc No."] : "" }),
+              cek: hr => [cekSheet("Cek Mapping", ["Doc No.", "Doc Status", "Parent Item", "BOM di OITT", "Terhubung ke BOM"],
+                hr.map(r => [r["Doc No."], r["Doc Status"], r.U_Code, r["BOM di OITT"], r["Terhubung ke BOM"]]))]
+            },
+            headKeys: ["Doc No.", "Doc Status", "U_Code", "U_Description", "U_TreeType", "U_Qauntity", "U_ToWH", "U_Status", "BOM di OITT", "Terhubung ke BOM"],
+            lineKeys: ["Line", "U_Type", "U_Code", "U_Description", "U_Quantity", "U_Warehouse", "U_Uom", "U_IssueMthd", "U_Price", "U_OcrCode", "U_OcrCode2", "U_WC_ID"],
+            flat: BOM_MAP_SPEC,   // satu sheet: kolom & pemetaan JSON SL ada di bom-flat.js
+            placeholder: "Cari doc no / kode / nama BOM…"
+          }), { lead: "Klik baris untuk membuka komponennya. Excel: sheet pertama header dan komponen dalam satu tabel (komponen di-grup di bawah header, +/- di Excel; sel abu-abu tidak berlaku untuk jenis baris itu). Sheet Item dan Resource berisi item non asset dan resource yang aktif (kode dan nama) sebagai referensi dropdown." });
+    }
   },
 
   "master-summary": {

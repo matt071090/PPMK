@@ -91,6 +91,25 @@ function collectRemarks(form) {
 const withName = (code, name) => d => isEmpty(d[code]) ? null : d[name] ? `${d[code]} · ${d[name]}` : d[code];
 const BLOCK = { Y: "Block Posting", N: "Without Warning" };
 const PERMISSION = { F: "Full Authorization", R: "Read Only", N: "No Authorization" };
+// Katalog izin SAP B1: Permission ID -> path menu + pilihan izin yang tersedia. Nama izin tidak tersimpan di database
+// (OUPT kosong), jadi dipetakan dari Excel "Authorization SAP B1.xlsx" (static/data/permission-catalog.json: {id: {p, a}}).
+const PERM_CAT = {};
+export const loadPermCatalog = () => fetch("data/permission-catalog.json").then(r => r.ok ? r.json() : {}).then(j => Object.assign(PERM_CAT, j)).catch(() => { });
+const IN_EMBED = new URLSearchParams(typeof location === "undefined" ? "" : location.search).get("embed") === "1";   // panel mode Bandingkan: tabel tanpa batas baris
+// level izin standar di OUSR.ALLOWENCES (sama dengan tool B1AuthCopy)
+const ALLOW_LEVEL = { 1: "Full", 2: "Read Only", 3: "No Authorization", 4: "Various", 6: "Undefined" };
+// rows hasil query standard (USER_CODE, ALLOWENCES) -> satu baris per user per ID izin di katalog; karakter[ID] = level
+function standardPerms(r) {
+  const ids = Object.keys(PERM_CAT).map(Number).sort((a, b) => a - b), out = [];
+  for (const u of rowsOf(r)) {
+    const a = u.ALLOWENCES || "";
+    for (const id of ids) {
+      const c = PERM_CAT[id];
+      out.push({ USER_CODE: u.USER_CODE, PermId: String(id), PermPath: c.p, Level: id < a.length ? String(a.charCodeAt(id)) : "", PermOpts: c.a });
+    }
+  }
+  return out;
+}
 
 // ---------- 1.1 Company Details ----------
 const COMPANY_GENERAL = [
@@ -773,7 +792,7 @@ sap.sld.password=[PASSWORD]</pre></div>`) + users;
       return out;
     },
     render(d) {
-      const users = rowsOf(d.users), perms = rowsOf(d.permissions);
+      const users = rowsOf(d.users), perms = rowsOf(d.permissions), std = standardPerms(d.standard);
       const n = v => +v ? (+v).toLocaleString("id-ID") : `<span class="muted">0</span>`;
       return section("users", "Ringkasan per User", table([{ key: "USER_CODE", label: "User Code" }, { key: "U_NAME", label: "Nama" },
           { key: "SUPERUSER", label: "Superuser", fmt: badgeYN }, { key: "Locked", label: "Dikunci", fmt: badgeYN },
@@ -784,11 +803,18 @@ sap.sld.password=[PASSWORD]</pre></div>`) + users;
         + section("groups", "Authorization Group", table([{ key: "GroupName", label: "Nama" }, { key: "GroupDec", label: "Deskripsi" },
           { key: "StartDate", label: "Mulai" }, { key: "DueDate", label: "Berakhir" }, { key: "Members", label: "Anggota", num: 1 }], rowsOf(d.groups)),
           { lead: "User yang menjadi anggota group mendapat izin group tersebut." })
-        + section("detail", "Detail Izin per User", perms.length
+        + section("detail", "Izin Add-on per User (USR3)", perms.length
           ? searchable("perm-t", [{ key: "USER_CODE", label: "User" }, { key: "PermId", label: "ID Izin" },
-            { key: "Permission", label: "Izin", fmt: v => coded(PERMISSION, v) }], perms, { filterKey: "USER_CODE", filterLabel: "user", limit: 500 })
+            { key: "Permission", label: "Izin", fmt: v => coded(PERMISSION, v) }], perms, { filterKey: "USER_CODE", filterLabel: "user", limit: IN_EMBED ? Infinity : 500 })
           : `<div class="placeholder">Belum ada izin per user yang di-set (tabel USR3 kosong).</div>`,
-          { lead: "Nama menu tidak tersimpan di database, jadi yang tampil adalah ID izin SAP B1." });
+          { lead: "Izin untuk menu add-on STEM (ID 10001 ke atas). Nama izin add-on tidak tersimpan di database, jadi yang tampil adalah ID izin." })
+        + section("standard", "Izin Standar SAP B1 per User (General Authorizations)", std.length
+          ? searchable("std-t", [{ key: "USER_CODE", label: "User" }, { key: "PermId", label: "ID Izin" },
+            { key: "PermPath", label: "Menu / Izin SAP B1", fmt: v => isEmpty(v) ? val(v) : esc(v) },
+            { key: "Level", label: "Izin", fmt: v => coded(ALLOW_LEVEL, v) },
+            { key: "PermOpts", label: "Pilihan izin", fmt: v => isEmpty(v) ? "" : esc(v) }], std, { filterKey: "USER_CODE", filterLabel: "user", limit: IN_EMBED ? Infinity : 500 })
+          : `<div class="placeholder">Tidak ada data izin standar (user non-superuser belum ada, atau katalog izin belum termuat).</div>`,
+          { lead: "Izin standar SAP B1 disimpan di OUSR.ALLOWENCES (satu karakter per ID izin), hanya untuk user non-superuser. Nama menu dan pilihan izin dipetakan dari Excel Authorization SAP B1.xlsx (700 ID). Bandingkan dengan DB lain lewat tombol Bandingkan." });
     }
   },
 

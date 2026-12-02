@@ -17,9 +17,8 @@ test('fieldList: field terisi tampil sebagai baris, yang kosong dihitung di data
   assert.match(fieldList([['A', null], ['B', null]]), /data-blank="2"/);          // semua kosong
   assert.match(css, /\.md-pane\.hide-empty-fields \[data-blank\] \{ display: none; \}/);
 });
-test('listDetail: catatan "N field kosong disembunyikan" + toggle "Tampilkan field kosong", daftar kiri tidak berubah', () => {
-  assert.match(src, /field kosong \$\{shown \? "ditampilkan" : "disembunyikan"\}/);
-  assert.match(src, /Tampilkan field kosong/);
+test('listDetail: field kosong selalu tampil (tanpa catatan dan toggle), daftar kiri tidak berubah', () => {
+  assert.doesNotMatch(src, /md-emptybar/);
   assert.match(src, /prefId: "bp"/);                                   // Customer dan Vendor berbagi satu toggle
   assert.match(src, /const items = rows\.map\(\(r, i\) => `<button type="button" class="md-item/); // daftar kiri tetap
 });

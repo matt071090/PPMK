@@ -2,11 +2,19 @@ import { loadCapabilities, nonBranch, emptyPreference, saveEmptyPreference, addo
 import { $, $$, esc, slug, company, showCompanyName, callouts, flushMounts, rowsOf, table, resetExports, exportOf, exportRows, exportColsOf, exportSheetCols, revealTab } from "./ui.js";
 import { companyTitle, loadCompany } from './company.js';
 import { xlsxBlob, download } from "./xlsx.js";
-import { PAGES as GENERAL } from "./pages/general.js";
+import { PAGES as GENERAL, loadPermCatalog } from "./pages/general.js";
 import { PAGES as MODULES } from "./pages/modules.js";
 import { PAGES as UPLOAD } from "./pages/upload.js";
 import { extendPages } from "./pages/addon-sections.js";
 import { addonPages, addonPage, addonEmptyPage, addonState, UNCAT } from "./pages/addon.js";
+
+import * as cmp from "./compare.js";
+
+// Mode embed: halaman ini dimuat sebagai panel di mode Bandingkan (index.html?embed=1[&src=<id sumber>]).
+// Tanpa src = panel tujuan (data normal); dengan src = panel sumber (query halaman dijalankan ke DB sumber).
+const QS = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
+const EMBED = QS.get("embed") === "1", EMBED_SRC = QS.get("src");
+if (EMBED) document.body.classList.add("embed");
 
 const PAGES = { ...GENERAL, ...MODULES, ...UPLOAD };
 extendPages(PAGES);   // section Addon STEM / Farm Breeding di halaman UDT, UDF, Validasi SP
@@ -27,8 +35,8 @@ async function getJson(url) {
   if (!r.ok) throw new Error(d.message || `HTTP ${r.status}`);
   return d;
 }
-async function loadSl(name) {
-  const d = await getJson(`api/sl/${name}`);
+async function loadSl(name, src) {   // src: panel sumber Bandingkan membaca company DB sumber lewat Service Layer
+  const d = await getJson(`api/sl/${name}${src ? `?src=${encodeURIComponent(src)}` : ""}`);
   if (d.error) throw new Error(`Service Layer: ${d.error}`);
   const data = Object.fromEntries(Object.entries(d.data).filter(([, v]) => v === null || typeof v !== "object"));
   return { generatedAt: d.generatedAt, results: { sl: { columns: Object.keys(data), rows: [Object.values(data)], ms: d.ms } } };
@@ -38,8 +46,11 @@ function load(id, fresh) {
     // sumber data halaman: query SQL (default), Service Layer (def.sl), License Server (def.sld); withSql = SQL ikut dimuat
     // def.addon: halaman generik bab 7 Addon, isi tabel header + child dari api/addon/data/{kode}
     const { sl, sld, withSql, addon } = PAGES[id] || {};
-    const parts = addon ? [getJson(`api/addon/data/${encodeURIComponent(addon)}`)]
-      : [...(!sl && !sld) || withSql ? [getJson(`api/section/${id}`)] : [], ...sl ? [loadSl(sl)] : [], ...sld ? [getJson(`api/sld/${sld}`)] : []];
+    // panel sumber (mode Bandingkan): SQL, Service Layer, dan Addon dibaca dari DB sumber; License tidak ikut
+    const noSrc = n => Promise.resolve({ generatedAt: new Date().toISOString().slice(0, 19), results: { [n]: { skipped: true, error: "Tidak ikut dibandingkan (bukan query SQL)" } } });
+    const sectionUrl = EMBED_SRC ? `api/compare/${id}?src=${encodeURIComponent(EMBED_SRC)}` : `api/section/${id}`;
+    const parts = addon ? [getJson(EMBED_SRC ? `api/compare/addon/${encodeURIComponent(addon)}?src=${encodeURIComponent(EMBED_SRC)}` : `api/addon/data/${encodeURIComponent(addon)}`)]
+      : [...(!sl && !sld) || withSql ? [getJson(sectionUrl)] : [], ...sl ? [loadSl(sl, EMBED_SRC)] : [], ...sld ? [EMBED_SRC ? noSrc("sld") : getJson(`api/sld/${sld}`)] : []];
     const p = Promise.all(parts).then(rs => ({ ...rs[0], results: Object.assign({}, ...rs.map(r => r.results)) }));
     p.catch(() => cache.delete(id));
     cache.set(id, p);
@@ -67,7 +78,7 @@ function udfFindings(d) {
   return out;
 }
 const queryMs = res => Object.values(res.results).reduce((t, r) => t + (r.ms || 0), 0);
-const queryErrors = res => Object.entries(res.results).filter(([, v]) => v.error);
+const queryErrors = res => Object.entries(res.results).filter(([, v]) => v.error && !v.skipped);   // skipped = bagian non-SQL di panel sumber Bandingkan, bukan kegagalan
 
 // ---------- sidebar ----------
 const HOME_ICON = `<svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true" style="vertical-align:-2px"><path d="M3 9.5L10 4l7 5.5V16a1 1 0 0 1-1 1h-3.5v-4.5h-5V17H4a1 1 0 0 1-1-1z" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linejoin="round"/></svg>`;
@@ -85,7 +96,6 @@ function buildNav() {
   $("#nav").innerHTML = `
     <div class="progress-box"><div class="lbl"><span>Menu sudah sesuai</span><b id="rv-count"></b></div>
       <div class="bar"><div id="rv-ok"></div><div id="rv-nok"></div></div></div>
-    ${addonState.objects ? `<div class="empty-menu-toggle"><label><input type="checkbox" id="addon-show-empty" ${emptyPreference("addon-menu") ? "checked" : ""}> Tampilkan yang kosong</label><small>${addonState.objects.filter(o => o.shown && !addonHasData(o)).length} menu Addon kosong${emptyPreference("addon-menu") ? "" : " disembunyikan"}</small></div>` : ""}
     ${chapters.map(ch => {
       const flat = ch.pages.length === 1;
       if (flat) { // bab satu halaman: tampil sebagai satu tautan saja
@@ -405,13 +415,21 @@ async function route(fresh = false, keepScroll = false) {
   $$("#nav a[data-id]").forEach(a => a.classList.toggle("active", a.dataset.id === id));
   const page = pages.find(p => p.id === id);
   const art = $("#article");
+  // mode Bandingkan aktif: halaman yang bisa dibandingkan tampil sebagai dua panel (sumber | tujuan), lihat compare.js
+  const cmpWhy = !EMBED && cmp.active() ? cmp.block(id, PAGES[id]) : "";
+  if (!EMBED && cmp.active() && !cmpWhy) {
+    document.title = `${page.no ? page.no + " " : ""}${page.title} · Bandingkan · Project Check List`;
+    $("#toc-list").innerHTML = ""; $("#toc-meta").innerHTML = "";
+    cmp.show(art, id, PAGES[id]);
+    return;
+  }
   art.classList.remove("enter"); void art.offsetWidth; art.classList.add("enter");
   art.innerHTML = head(page) + `<div class="skeleton">${"<div></div>".repeat(6)}</div>`;
   $("#toc-list").innerHTML = ""; $("#toc-meta").innerHTML = "";
   if (!keepScroll) window.scrollTo(0, 0);
   document.title = companyTitle(`${page.no ? page.no + " " : ""}${page.title} · Project Check List`);
 
-  let html, meta = "";
+  let html, meta = "", cmpErr = null;   // cmpErr: dikirim ke halaman induk (mode Bandingkan) kalau query gagal
   resetExports();
   try {
     if (id === "ringkasan") ({ html, meta } = await renderSummary(fresh));
@@ -420,19 +438,23 @@ async function route(fresh = false, keepScroll = false) {
     else {
       const res = await load(id, fresh);
       const def = PAGES[id], d = dataOf(res), errs = queryErrors(res);
+      if (errs.length) cmpErr = errs.map(([k, v]) => `${k}: ${v.error}`).join("; ");
       html = (errs.length ? `<div class="error">Query gagal: ${errs.map(([k, v]) => `<b>${esc(k)}</b> – ${esc(v.error)}`).join("<br>")}</div>` : "")
         + findings(id, pageChecks(def, d)) + def.render(d);
       meta = `<span>Diperbarui ${esc(res.generatedAt.replace("T", " "))}</span><span>Query ${queryMs(res)} ms</span>`;
     }
   } catch (e) {
     html = `<div class="error">Gagal mengambil data dari SAP B1: ${esc(e.message)}</div>`;
+    cmpErr = e.message;
   }
   if (current !== id) return; // user sudah pindah halaman
   const def = id === "ringkasan" ? SUMMARY : PAGES[id];
-  art.innerHTML = head(page, def) + reviewBox(page) + html + pager(page) + editBar(page);
+  art.innerHTML = head(page, def) + reviewBox(page) + (cmpWhy ? cmp.notComparable(cmpWhy) : "") + html + pager(page) + editBar(page);
   flushMounts();
   buildToc(page, meta);
   scrollToAnchor(anchor, false);
+  // panel Bandingkan: kabari halaman induk bahwa halaman selesai dirender (induk lalu menghitung perbedaan)
+  if (EMBED && parent !== window) parent.postMessage({ cmp: "ready", side: EMBED_SRC ? "s" : "t", page: id, err: cmpErr }, location.origin);
 }
 
 function head(page, def) {
@@ -627,7 +649,8 @@ function toggleTheme() {
     // mode debug (VS Code) vs war di Tomcat: Template Upload dan Remarks hanya di debug; review dan Setup (pakai password) di keduanya
     getJson("api/review/mode").then(m => m.editable).catch(() => false),
     getJson("api/review").then(r => { review = { pages: {}, exclusions: {}, ...r }; reviewLoaded = true; })
-      .catch(e => console.warn("Data review gagal dimuat", e))
+      .catch(e => console.warn("Data review gagal dimuat", e)),
+    loadPermCatalog()   // katalog nama izin (Excel Authorization SAP B1) untuk halaman Authorization per User; elemen ke-4, tidak ikut destructuring
   ]);
   // tombol Setup tampil di debug maupun war (di war Setup dikunci password, lihat setup.js); Remarks hanya di mode debug
   if (editable) remarks = await getJson("api/review/remarks").then(r => Object.keys(r).length ? r : null).catch(() => null);
@@ -654,6 +677,11 @@ function toggleTheme() {
   buildNav(); buildIndex();
 
   $("#theme-btn").onclick = toggleTheme;
+  // mode Bandingkan: tombol di header + popover pilih sumber (panel embed tidak punya header)
+  if (!EMBED) {
+    cmp.init({ rerender: () => route(true) });
+    $("#cmp-btn").onclick = cmp.togglePop;
+  }
   $("#menu-btn").onclick = () => document.body.classList.toggle("nav-open");
   document.addEventListener("click", e => {
     if (document.body.classList.contains("nav-open") && !e.target.closest(".sidebar, #menu-btn")) document.body.classList.remove("nav-open");

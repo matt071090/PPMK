@@ -50,7 +50,7 @@ class PublicReadAccessTest {
         mvc=MockMvcBuilders.standaloneSetup(access,new CompanyController(files,"Company QA"),section,
             new AddonController(jdbc,udf,section,access,root.resolve("mapping.json").toString(),root.toString(),false,build,files),
             new ReviewController(root.toString(),root.resolve("remarks.json").toString(),false,build,files),
-            new HealthController(jdbc,sl,"","",""),new ServiceLayerController(sl),new SldController(sld),
+            new HealthController(jdbc,sl,"","",""),new ServiceLayerController(sl,mock(SetupController.class)),new SldController(sld),
             new ScheduleController(new ScheduleStore(files.dir(root.toString()),"schedule/default-wbi.json"),access,chat,files),chat).build();
     }
     @ParameterizedTest @ValueSource(strings={

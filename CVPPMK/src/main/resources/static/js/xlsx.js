@@ -77,8 +77,10 @@ function dynStyles(specs) {
 }
 
 function cellXml(ref, c, reg) {
-  const { v, s } = c !== null && typeof c === "object" ? c : { v: c };
+  const { v, s, f } = c !== null && typeof c === "object" ? c : { v: c };
   const st = s ? ` s="${typeof s === "object" ? reg.id(s) : s}"` : "";
+  // rumus: { f: "IFERROR(VLOOKUP(...))" } (Excel menghitung ulang saat file dibuka, lihat fullCalcOnLoad)
+  if (f) return `<c r="${ref}"${st}><f>${xml(f)}</f></c>`;
   if (typeof v === "number" && isFinite(v)) return `<c r="${ref}"${st}><v>${v}</v></c>`;
   if (v === null || v === undefined || v === "") return st ? `<c r="${ref}"${st}/>` : "";
   return `<c r="${ref}" t="inlineStr"${st}><is><t xml:space="preserve">${xml(v)}</t></is></c>`;
@@ -103,7 +105,9 @@ function sheetXml(sheet, reg) {
     return `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"${def.style ? ` style="${def.style}"` : ""}/>`;
   }).join("");
   const wrapHead = !tpl && (rows[0] || []).some((c, i) => text(c).length + 2 > widths[i]);
-  const body = rows.map((r, y) => `<row r="${y + 1}"${y === 0 && wrapHead ? ` ht="30" customHeight="1"` : ""}>${r.map((c, x) =>
+  // sheet.rowInfo (opsional, sejajar dengan rows): { lvl, hidden } untuk grup baris (expand/collapse di Excel)
+  const info = sheet.rowInfo || [], grouped = info.some(i => i && i.lvl);
+  const body = rows.map((r, y) => `<row r="${y + 1}"${y === 0 && wrapHead ? ` ht="30" customHeight="1"` : ""}${info[y] && info[y].lvl ? ` outlineLevel="${info[y].lvl}"` : ""}${info[y] && info[y].hidden ? ` hidden="1"` : ""}>${r.map((c, x) =>
     cellXml(`${colName(x)}${y + 1}`, !tpl && y === 0 && c !== null && c !== "" && !(typeof c === "object") ? { v: c, s: S.XHEAD } : c, reg)).join("")}</row>`).join("");
   const fr = tpl ? sheet.freeze : { row: 1, col: width > 3 ? 2 : 0 };
   const pane = !fr ? "" : `<pane${fr.col ? ` xSplit="${fr.col}"` : ""} ySplit="${fr.row}" topLeftCell="${colName(fr.col)}${fr.row + 1}" activePane="${fr.col ? "bottomRight" : "bottomLeft"}" state="frozen"/>`;
@@ -111,7 +115,9 @@ function sheetXml(sheet, reg) {
   const dv = (sheet.validations || []).map(d => `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="Nilai tidak valid" error="Pilih dari daftar dropdown." sqref="${d.sqref}"><formula1>${xml(d.formula)}</formula1></dataValidation>`);
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+${grouped ? `<sheetPr><outlinePr summaryBelow="0"/></sheetPr>` : ""}
 <sheetViews><sheetView workbookViewId="0">${pane}</sheetView></sheetViews>
+${grouped ? `<sheetFormatPr defaultRowHeight="15" outlineLevelRow="1"/>` : ""}
 <cols>${cols}</cols>
 <sheetData>${body}</sheetData>${filter}${dv.length ? `<dataValidations count="${dv.length}">${dv.join("")}</dataValidations>` : ""}</worksheet>`;
 }
@@ -135,7 +141,7 @@ ${sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" Co
     ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
     ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="${ns}" xmlns:r="${rel}"><sheets>${names.map((n, i) => `<sheet name="${xml(n)}" sheetId="${i + 1}"${sheets[i].hidden ? ` state="hidden"` : ""} r:id="rId${i + 1}"/>`).join("")}</sheets>${filters ? `<definedNames>${filters}</definedNames>` : ""}</workbook>`],
+<workbook xmlns="${ns}" xmlns:r="${rel}"><sheets>${names.map((n, i) => `<sheet name="${xml(n)}" sheetId="${i + 1}"${sheets[i].hidden ? ` state="hidden"` : ""} r:id="rId${i + 1}"/>`).join("")}</sheets>${filters ? `<definedNames>${filters}</definedNames>` : ""}<calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`],
     ["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="${rel}/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId${sheets.length + 1}" Type="${rel}/styles" Target="styles.xml"/></Relationships>`],
     ["xl/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>

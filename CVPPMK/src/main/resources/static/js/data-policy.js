@@ -24,7 +24,9 @@ export function branchOnly(kind, r) {
 }
 export const applicable = (kind, rows) => nonBranch() ? rows.filter(r => !branchOnly(kind, r)) : rows;
 export const branchNotice = n => n ? `<p class="sec-lead">${n} item khusus branch disembunyikan (company tanpa branch).</p>` : '';
-export const emptyPreference = id => { try { return localStorage.getItem(`show-empty:${id}`) === '1'; } catch { return false; } };
+// Menu Addon kosong selalu ditampilkan (samakan dengan prod); preferensi lain (kolom tabel, kolom Excel) tetap per browser.
+const ALWAYS_SHOW_EMPTY = id => id === 'addon-menu';
+export const emptyPreference = id => { if (ALWAYS_SHOW_EMPTY(id)) return true; try { return localStorage.getItem(`show-empty:${id}`) === '1'; } catch { return false; } };
 export const saveEmptyPreference = (id, show) => { try { localStorage.setItem(`show-empty:${id}`, show ? '1' : '0'); } catch {} };
 export const addonHasData = o => o.rowCount !== 0; // Unknown is visible, never infer zero from unavailable metadata.
 export const reviewableMenus = pages => pages.filter(p => p.status && !p.empty);

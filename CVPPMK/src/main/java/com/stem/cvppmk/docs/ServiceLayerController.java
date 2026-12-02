@@ -31,9 +31,12 @@ public class ServiceLayerController {
     }
 
     private final ServiceLayerClient sl;
+    private final SetupController setup;
+    private final Map<String, ServiceLayerClient> srcClients = new java.util.concurrent.ConcurrentHashMap<>();
 
-    public ServiceLayerController(ServiceLayerClient sl) {
+    public ServiceLayerController(ServiceLayerClient sl, SetupController setup) {
         this.sl = sl;
+        this.setup = setup;
     }
 
     // $metadata Service Layer (XML besar) diparse sekali lalu disimpan sebentar supaya cek field berulang tidak mengunduh ulang
@@ -126,16 +129,23 @@ public class ServiceLayerController {
     }
 
     @GetMapping("/{name}")
-    public Map<String, Object> read(@PathVariable String name) {
+    public Map<String, Object> read(@PathVariable String name, @RequestParam(required = false) String src) {
         String[] target = READS.get(name);
         if (target == null && !"period-category".equals(name))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Data Service Layer '" + name + "' tidak dikenal");
+        // src (mode Bandingkan): baca company DB sumber lewat Service Layer yang sama; hanya sumber "same:" yang diizinkan
+        ServiceLayerClient c = sl;
+        if (src != null && !src.isEmpty()) {
+            String schema = setup.sameSchemaOf(src);
+            if (schema == null) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Service Layer hanya tersedia untuk sumber di server yang sama");
+            c = srcClients.computeIfAbsent(schema, sl::forCompany);
+        }
         long start = System.currentTimeMillis();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("generatedAt", LocalDateTime.now().withNano(0).toString());
         try {
-            if (target == null) out.put("data", currentPeriodCategory());
-            else out.put("data", "POST".equals(target[0]) ? sl.post(target[1]) : sl.get(target[1]));
+            if (target == null) out.put("data", currentPeriodCategory(c));
+            else out.put("data", "POST".equals(target[0]) ? c.post(target[1]) : c.get(target[1]));
         } catch (Exception e) {
             log.warn("[sl:{}] gagal: {}", name, e.getMessage());
             out.put("error", e.getMessage());
@@ -148,7 +158,7 @@ public class ServiceLayerController {
      * Kategori posting period tahun berjalan, berisi akun G/L default (G/L Account Determination: sales, purchasing, umum).
      * Kalau tahun berjalan belum ada, pakai kategori terakhir.
      */
-    private JsonNode currentPeriodCategory() throws Exception {
+    private JsonNode currentPeriodCategory(ServiceLayerClient sl) throws Exception {
         int year = LocalDateTime.now().getYear();
         JsonNode last = null;
         for (JsonNode p : sl.post("CompanyService_GetPeriods").path("value")) {
