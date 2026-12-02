@@ -39,7 +39,9 @@
     { "id": "warehouses", "no": "3.3", "title": "Warehouse", "status": "progress" },
     { "id": "business-partners", "no": "3.4", "title": "Business Partner", "status": "progress" },
     { "id": "price-lists", "no": "3.5", "title": "Price List", "status": "progress" },
-    { "id": "master-summary", "no": "3.6", "title": "Status Master Data", "status": "progress" }
+    { "id": "master-summary", "no": "3.6", "title": "Status Master Data", "status": "progress" },
+    { "id": "bom", "no": "3.7", "title": "Bill of Material", "status": "progress" },
+    { "id": "bom-mapping", "no": "3.8", "title": "BOM Mapping", "status": "progress" }
   ]},
   { "no": "4", "title": "Kontrol Dokumen", "pages": [
     { "id": "approval", "no": "4.1", "title": "Approval", "status": "progress" },
