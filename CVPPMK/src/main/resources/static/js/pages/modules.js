@@ -9,7 +9,6 @@ import { TEMPLATES, buildTemplate } from "../templates.js";
 import { download, S, xlsxBlob } from "../xlsx.js";
 import { BOM_SPEC, BOM_MAP_SPEC, flatRows, flatValidations, toSlJson, colLetter } from "../bom-flat.js";
 import { readXlsx } from "../xlsx-read.js";
-import { company } from "../ui.js";
 import { addonState } from "./addon.js";
 
 // ---------- kesiapan upload aset: data pendukung yang harus ada + hasil query SELECT-nya; keputusan tetap di manusia ----------
@@ -729,7 +728,7 @@ export const PAGES = {
       const xlsx = exportSheets(sqlSheets(d, { xl_general: "General", xl_contacts: "Contact Persons", xl_addresses: "Addresses",
         xl_payment_terms: "Payment Terms", xl_bank_accounts: "Bank Accounts", xl_payment_run: "Payment Run",
         xl_accounting_general: "Accounting - General", xl_accounting_tax: "Accounting - Tax", xl_wtax_codes: "WTax Codes",
-        xl_branch_assignment: "Branch Assignment" }), "BP Master Data", { prefKey: "fields:bp" });
+        xl_branch_assignment: "Branch Assignment", xl_groups: "BP Group" }), "BP Master Data", { prefKey: "fields:bp" });
       // Shipping Type hanya dipakai di BP (tab General), jadi ditampilkan di halaman ini
       const ships = rowsOf(d.shipping).map(x => ({ ...x, Used: bp.filter(b => b.ShipType === x.TrnspName).length }));
       const shipping = section("shipping", "Shipping Type", table([{ key: "TrnspCode", label: "Kode", num: 1 }, { key: "TrnspName", label: "Shipping Type" },
@@ -739,7 +738,7 @@ export const PAGES = {
       return shipping + section("list", "Business Partner", xlsx + tabs("bp", Object.entries(BP_TYPE).map(([t, name]) => [name, tab(t, name)])),
         { lead: "Pilih group di chip atas untuk menyaring, lalu klik BP di daftar kiri untuk melihat detailnya seperti layar BP Master Data. "
           + "Arahkan kursor ke chip group untuk melihat price list default-nya. Tombol Excel mengunduh BP Master Data per tab layar SAP: "
-          + "General, Contact Persons, Addresses, Payment Terms, Bank Accounts, Payment Run, Accounting - General, Accounting - Tax, WTax Codes, Branch Assignment." });
+          + "General, Contact Persons, Addresses, Payment Terms, Bank Accounts, Payment Run, Accounting - General, Accounting - Tax, WTax Codes, Branch Assignment, dan BP Group (daftar Customer/Vendor Group)." });
     }
   },
 
