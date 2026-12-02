@@ -101,3 +101,17 @@ Lihat [SetupController.java](src/main/java/com/stem/cvppmk/docs/SetupController.
 3. Request ditulis di `sl-requests/NN-nama.http` atau lewat menu Setup, bukan SQL.
 4. Setelah kirim: semua response 201 / 204, data dibaca ulang dan sama dengan sumber.
 5. Hasil dicatat di header file `.http` (jumlah baris, status, tanggal).
+
+---
+
+## Mode Bandingkan (sumber vs tujuan)
+
+Tombol **Bandingkan** di header halaman dokumentasi menampilkan halaman yang sama berdampingan: kiri DB sumber, kanan DB tujuan
+(tujuan = `spring.datasource`, sumber dipilih dari daftar Setup: `setup.source-dbs` / `setup.sources`). Semua hanya SELECT.
+
+- Backend: `CompareController` (`/api/compare/info`, `/api/compare/{halaman}?src=...`) menjalankan query halaman yang sama ke DB sumber.
+- Frontend: `js/compare.js`. Tiap panel adalah salinan halaman asli (`index.html?embed=1[&src=...]`); perbedaan dihitung dari tabel yang tampil
+  (baris disejajarkan lewat kolom kunci yang paling banyak cocok, lalu sel dibandingkan) dan ditandai di kedua panel.
+- Halaman yang sumbernya Service Layer / License / Addon tidak ikut dibandingkan (hanya bagian SQL).
+- Halaman Authorization per User memakai katalog `static/data/permission-catalog.json` (dari Excel "Authorization SAP B1.xlsx": Permission ID,
+  path menu, pilihan izin) untuk membaca izin standar di `OUSR.ALLOWENCES` (karakter ke-ID: 1 Full, 2 Read Only, 3 No Authorization, 4 Various, 6 Undefined).
