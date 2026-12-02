@@ -358,6 +358,103 @@ export const TEMPLATES = [
       F("Series Good Issue", "U_SeriesGI", { req: 1, sample: "3057", note: "Nomor series Goods Issue (objek 60) untuk branch dan tahun yang sama." }),
       F("Series Good Receipt", "U_SeriesGR", { req: 1, sample: "3102", note: "Nomor series Goods Receipt (objek 59) untuk branch dan tahun yang sama." }),
       F("Deskripsi", "U_Description", { sample: "Rework Trading 2026", note: "Keterangan bebas, mis. branch dan tahun." })] }] },
+
+  // Bill of Material standar SAP (OITT header + ITT1 komponen). Kolom setelah kolom STEM di tiap sheet adalah UDF (mengikuti CUFD).
+  { no: "29", title: "Bill of Material", entity: "ProductTrees",
+    note: "Sheet Header = satu BOM (OITT), sheet Komponen = satu baris per komponen (ITT1), dihubungkan lewat Kode BOM. Kode BOM = kode item induk, jadi item induk dan semua item komponen "
+      + "(Item Master Data, template 06) serta warehouse (template 09) harus sudah ada. Kolom setelah 'Distribution Rule 5' di Header dan Komponen adalah UDF (mengikuti SAP). "
+      + "UDF U_STEM_BOMMappNum di Header berisi Doc No. BOM Mapping (template 30); kosongkan dulu, BOM Mapping dibuat setelah BOM ada lalu nomornya diisi. "
+      + "Kolom Kode BOM di sheet Komponen hanya penghubung ke Header, bukan field baris ProductTreeLines.",
+    sheets: [{ name: "Header", udf: "OITT", fields: [
+      F("Kode BOM", "TreeCode", { req: 1, sample: "08216700032028", note: "Kode item induk (Item No. produk jadi). Item harus sudah ada." }),
+      F("Tipe BOM", "TreeType", { sample: "Production", enum: { Production: "iProductionTree", Sales: "iSalesTree", Assembly: "iAssemblyTree", Template: "iTemplateTree" },
+        note: "Production = BOM produksi, Sales = BOM penjualan, Assembly = BOM rakitan, Template = template. Kosong = Production. Data WBI semuanya Production." }),
+      F("Quantity", "Quantity", { sample: 1, kind: "num", note: "Jumlah produk jadi yang dihasilkan satu BOM ini (umumnya 1)." }),
+      F("Whse for Finished Product", "Warehouse", { sample: "CS-BB", note: "Kode warehouse hasil produksi. Harus sudah ada." }),
+      F("Price List", "PriceList", { kind: "num", noSample: 1, note: "Nomor price list untuk harga komponen. Kosong = tanpa price list." }),
+      F("Project", "Project", { note: "Kode project (opsional)." }),
+      F("Distribution Rule 1", "DistributionRule", { sample: "PROD", note: "Kode distribution rule dimension 1. Di data WBI terisi hampir di semua BOM." }),
+      F("Distribution Rule 2", "DistributionRule2", { noSample: 1, note: "Kode distribution rule dimension 2 (opsional)." }),
+      F("Distribution Rule 3", "DistributionRule3", { noSample: 1, note: "Kode distribution rule dimension 3 (opsional)." }),
+      F("Distribution Rule 4", "DistributionRule4", { noSample: 1, note: "Kode distribution rule dimension 4 (opsional)." }),
+      F("Distribution Rule 5", "DistributionRule5", { noSample: 1, note: "Kode distribution rule dimension 5 (opsional)." })] },
+    { name: "Komponen", udf: "ITT1", fields: [
+      F("Kode BOM", "TreeCode", { req: 1, sample: "08216700032028", parent: 1, note: "Sama dengan Kode BOM di sheet Header." }),
+      F("Item Type", "ItemType", { sample: "Item", enum: { Item: "pit_Item", Resource: "pit_Resource", Text: "pit_Text" },
+        note: "Item = barang, Resource = resource produksi, Text = baris teks. Kosong = Item. Data WBI semuanya Item." }),
+      F("Item No. Komponen", "ItemCode", { req: 1, sample: "08206000032005", note: "Kode item (atau kode resource bila Item Type = Resource) komponen. Harus sudah ada." }),
+      F("Quantity", "Quantity", { req: 1, sample: 0.21, kind: "num", note: "Jumlah komponen per Quantity BOM di Header." }),
+      F("Warehouse", "Warehouse", { sample: "RM", note: "Kode warehouse pengambilan komponen. Harus sudah ada. Kosong = warehouse default item." }),
+      F("Issue Method", "IssueMethod", { sample: "Manual", enum: { Backflush: "im_Backflush", Manual: "im_Manual" },
+        note: "Backflush = otomatis saat produksi selesai, Manual = diambil manual lewat Issue for Production. Di database: B = Backflush, M = Manual." }),
+      F("Price", "Price", { kind: "num", noSample: 1, note: "Harga komponen (opsional)." }),
+      F("Currency", "Currency", { noSample: 1, note: "Kode mata uang harga komponen (opsional), mis. IDR." }),
+      F("Price List", "PriceList", { kind: "num", noSample: 1, note: "Nomor price list baris komponen (opsional)." }),
+      F("Distribution Rule 1", "DistributionRule", { sample: "PROD", note: "Kode distribution rule dimension 1. Di data WBI terisi hampir di semua baris." }),
+      F("Distribution Rule 2", "DistributionRule2", { noSample: 1, note: "Kode distribution rule dimension 2 (opsional)." }),
+      F("Distribution Rule 3", "DistributionRule3", { noSample: 1, note: "Kode distribution rule dimension 3 (opsional)." }),
+      F("Distribution Rule 4", "DistributionRule4", { noSample: 1, note: "Kode distribution rule dimension 4 (opsional)." }),
+      F("Distribution Rule 5", "DistributionRule5", { noSample: 1, note: "Kode distribution rule dimension 5 (opsional)." })] }] },
+
+  // BOM Mapping = UDO Document STEM_BOMMAP (@STEM_BOMMAPPINGH header + @STEM_BOMMAPPINGD detail). Kolom sudah berupa field UDO, jadi tanpa auto-UDF.
+  // Aturan SBO_SP_TransactionNotification blok BOM MAPPING [11] saat add/update: Warehouse header, minimal satu Distribution Rule header,
+  // Warehouse tiap baris, minimal satu Distribution Rule tiap baris.
+  { no: "30", title: "BOM Mapping", entity: "STEM_BOMMAP",
+    note: "Dokumen UDO Document (STEM_BOMMAP): Doc No. dibuat SAP otomatis. Sheet Header = satu dokumen (@STEM_BOMMAPPINGH), sheet Detail = satu baris per komponen (@STEM_BOMMAPPINGD), "
+      + "dihubungkan lewat kolom 'Doc No. (penghubung)' (kolom bantu, tidak dikirim sebagai field; satu kode BOM bisa punya lebih dari satu dokumen mapping, jadi penghubungnya nomor dokumen, bukan kode BOM). BOM induk (template 29) harus sudah ada, karena UDF U_STEM_BOMMappNum di OITT menunjuk Doc No. mapping ini: "
+      + "isi nomornya di BOM setelah dokumen terbentuk. Aturan SP validasi saat add dan update: Warehouse header (U_ToWH) wajib, minimal satu Distribution Rule header (U_OcrCode sampai U_OcrCode5) wajib, "
+      + "Warehouse (U_Warehouse) di setiap baris detail wajib, dan minimal satu Distribution Rule di setiap baris detail wajib. "
+      + "Baris detail dikirim lewat koleksi STEM_BOMMAPPINGDCollection dan hanya untuk dokumen baru.",
+    sheets: [{ name: "Header", fields: [
+      F("Doc No. (penghubung)", "_DocNo", { req: 1, sample: 260000144, kind: "num", note: "Penghubung ke sheet Detail. Pada data hasil download berisi Doc No. SAP asal; untuk dokumen baru isi nomor urut bebas (1, 2, 3 ...), Doc No. SAP dibuat otomatis. Kolom bantu, tidak dikirim ke SL." }),
+      F("Parent Item", "U_Code", { req: 1, sample: "08216700032028", note: "Kode BOM = kode item induk. Harus sudah ada di BOM (template 29)." }),
+      F("Description", "U_Description", { sample: "BUMBU AYAM JANTAN BASAH SBI", note: "Nama item induk." }),
+      F("BOM Type", "U_TreeType", { sample: "Production", note: "Teks bebas, di data WBI berisi Production (bukan kode enum SL)." }),
+      F("Price List", "U_PriceList", { kind: "num", noSample: 1, note: "Nomor price list BOM (opsional)." }),
+      F("Quantity", "U_Qauntity", { sample: 1, kind: "num", note: "Jumlah produk jadi per BOM. Nama field memang ditulis Qauntity (ejaan SAP), jangan dikoreksi." }),
+      F("UoM", "U_UoM", { noSample: 1, note: "Satuan produk jadi (opsional)." }),
+      F("Use Father Whse", "U_UseFthrWhs", { sample: "N", note: "Issue from Parent Warehouse, Y atau N. Di data WBI semuanya N." }),
+      F("Whse for Finished Product", "U_ToWH", { req: 1, sample: "CS-BB", note: "Kode warehouse hasil produksi. Wajib: SP validasi menolak dokumen tanpa warehouse." }),
+      F("Distribution Rule (Local)", "U_LOcrCode", { noSample: 1, note: "Opsional. Arti belum dipastikan; bukan salah satu dari lima Distribution Rule yang dicek SP." }),
+      F("Distribution Rule 1", "U_OcrCode", { req: 1, sample: "PROD", note: "Kode distribution rule dimension 1. Wajib minimal satu dari Distribution Rule 1 sampai 5 terisi (SP validasi)." }),
+      F("Distribution Rule 2", "U_OcrCode2", { sample: "WS", note: "Kode distribution rule dimension 2. Salah satu dari Distribution Rule 1 sampai 5 wajib terisi." }),
+      F("Distribution Rule 3", "U_OcrCode3", { noSample: 1, note: "Kode distribution rule dimension 3. Salah satu dari Distribution Rule 1 sampai 5 wajib terisi." }),
+      F("Distribution Rule 4", "U_OcrCode4", { noSample: 1, note: "Kode distribution rule dimension 4. Salah satu dari Distribution Rule 1 sampai 5 wajib terisi." }),
+      F("Distribution Rule 5", "U_OcrCode5", { noSample: 1, note: "Kode distribution rule dimension 5. Salah satu dari Distribution Rule 1 sampai 5 wajib terisi." }),
+      F("Project", "U_Project", { noSample: 1, note: "Kode project (opsional)." }),
+      F("Remarks", "U_Remarks", { noSample: 1, note: "Catatan (opsional)." }),
+      F("Active Status", "U_Status", { sample: "Active", note: "Teks bebas. Di data WBI berisi Active (588 dokumen) atau Non Active (46 dokumen)." }),
+      F("Default Route", "U_STEM_DefRoute", { noSample: 1, note: "Kode route default (opsional)." }),
+      F("Route Description", "U_STEM_RouteDesc", { noSample: 1, note: "Keterangan route (opsional)." }),
+      F("Produce By", "U_ST_ProduceBy", { noSample: 1, note: "Opsional. Nilai yang dipakai mengikuti UDF Produce By di BOM (OITT)." }),
+      F("Product Set", "U_ST_ProductSet", { noSample: 1, note: "Opsional." })] },
+    { name: "Detail", fields: [
+      F("Doc No. (penghubung)", "_DocNo", { req: 1, sample: 260000144, kind: "num", parent: 1, note: "Sama dengan Doc No. (penghubung) di sheet Header. Kolom bantu, tidak dikirim ke SL (dipakai mengelompokkan baris per dokumen)." }),
+      F("Type", "U_Type", { req: 1, sample: "4", note: "Kode tipe komponen, wajib di SL. Di data WBI: 4 = Item (3.804 baris), 290 = Resource (4 baris, mis. KKS001). Kode untuk Text belum ada contoh di data." }),
+      F("Father", "U_Father", { noSample: 1, note: "Opsional. Di data WBI hanya terisi di 1.488 dari 3.808 baris (isinya kode item induk); boleh dikosongkan." }),
+      F("Child Num", "U_ChildNum", { kind: "num", noSample: 1, note: "Opsional. Tidak terisi di data WBI (0 dari 3.808 baris); boleh dikosongkan." }),
+      F("Component Item", "U_Code", { req: 1, sample: "08206000032005", note: "Kode item komponen." }),
+      F("Description", "U_Description", { noSample: 1, note: "Nama komponen." }),
+      F("Quantity", "U_Quantity", { req: 1, sample: 0.21, kind: "num", note: "Jumlah komponen per Quantity BOM." }),
+      F("Warehouse", "U_Warehouse", { req: 1, sample: "RM", note: "Kode warehouse komponen. Wajib di setiap baris: SP validasi menolak baris tanpa warehouse." }),
+      F("Price", "U_Price", { kind: "num", noSample: 1, note: "Harga komponen (opsional)." }),
+      F("Currency", "U_Currency", { noSample: 1, note: "Mata uang harga (opsional)." }),
+      F("Price List", "U_PriceList", { kind: "num", noSample: 1, note: "Nomor price list baris (opsional). Di data WBI berisi 0, 1, 2, atau 5." }),
+      F("Line Total", "U_LineTotal", { kind: "num", noSample: 1, note: "Total baris (opsional)." }),
+      F("Issue Method", "U_IssueMthd", { sample: "Manual", enum: { Manual: "Manual", Backflush: "Backflush" }, note: "Manual atau Backflush (teks, bukan kode B/M seperti di ITT1)." }),
+      F("UoM", "U_Uom", { noSample: 1, note: "Satuan komponen (opsional)." }),
+      F("Notes", "U_Notes", { noSample: 1, note: "Catatan (opsional)." }),
+      F("Comment", "U_Comment", { noSample: 1, note: "Komentar (opsional)." }),
+      F("Principal Input", "U_PrncpInput", { sample: "N", note: "Principal Input, Y atau N. Di data WBI semuanya N." }),
+      F("Project", "U_Project", { noSample: 1, note: "Kode project (opsional)." }),
+      F("Distribution Rule (Local)", "U_LOcrCode", { noSample: 1, note: "Opsional. Arti belum dipastikan; bukan salah satu dari lima Distribution Rule yang dicek SP." }),
+      F("Distribution Rule 1", "U_OcrCode", { req: 1, sample: "PROD", note: "Kode distribution rule dimension 1. Wajib minimal satu dari Distribution Rule 1 sampai 5 terisi di setiap baris (SP validasi)." }),
+      F("Distribution Rule 2", "U_OcrCode2", { sample: "WS", note: "Kode distribution rule dimension 2. Salah satu dari Distribution Rule 1 sampai 5 wajib terisi." }),
+      F("Distribution Rule 3", "U_OcrCode3", { noSample: 1, note: "Kode distribution rule dimension 3. Salah satu dari Distribution Rule 1 sampai 5 wajib terisi." }),
+      F("Distribution Rule 4", "U_OcrCode4", { noSample: 1, note: "Kode distribution rule dimension 4. Salah satu dari Distribution Rule 1 sampai 5 wajib terisi." }),
+      F("Distribution Rule 5", "U_OcrCode5", { noSample: 1, note: "Kode distribution rule dimension 5. Salah satu dari Distribution Rule 1 sampai 5 wajib terisi." }),
+      F("Work Center ID", "U_WC_ID", { noSample: 1, note: "ID work center (opsional)." }),
+      F("Line Text", "U_LineText", { noSample: 1, note: "Teks baris untuk komponen bertipe Text (opsional)." })] }] },
 ];
 
 // ---------- data dropdown dari SAP (api/section/template-ref) ----------
@@ -374,10 +471,14 @@ export function refLists(res) {
 }
 
 // ---------- susun workbook ----------
+// isi satu sel data: kosong -> "", kolom angka -> angka, selain itu teks apa adanya
+const cellOf = (f, v) => v === undefined || v === null || v === "" ? "" : f.kind === "num" && isFinite(+v) ? +v : v;
 const colName = i => { let s = ""; for (i++; i; i = Math.floor((i - 1) / 26)) s = String.fromCharCode(65 + (i - 1) % 26) + s; return s; };
 const ROWS = 1000;   // baris yang diberi dropdown
 
-export function buildTemplate(t, L, prefix) {
+// opts (opsional, untuk Excel data dari halaman): data { namaSheet: [objek per baris, kunci = nama field SL] } menggantikan baris contoh,
+// udf { namaSheet: metadata UDF dari hasil query halaman } menambah kolom UDF tanpa data referensi SAP, extra [sheet tambahan seperti "Cek"].
+export function buildTemplate(t, L, prefix, opts = {}) {
   const refCols = [], refIndex = {}, slMap = [], udfBlocks = [], notes = [];
   const refRange = (key, values) => {
     if (!(key in refIndex)) { refIndex[key] = refCols.length; refCols.push([key, ...(values.length ? values : [""])]); }
@@ -386,6 +487,8 @@ export function buildTemplate(t, L, prefix) {
   };
   const sheets = t.sheets.map(sh => {
     const fields = [...sh.fields];
+    (opts.udf && opts.udf[sh.name] || []).filter(u => !fields.some(f => f.field === u.col)).forEach(u => fields.push(F(u.label, u.col,
+      { kind: u.num ? "num" : undefined, note: `UDF ${UDF_TYPES[u.type] || "teks"}.` + (u.values && u.values.length ? ` Valid values: ${u.values.join(", ")}.` : "") })));
     if (sh.udf) L.udf.filter(u => u.TableID === sh.udf && (t.branchEnabled !== false || !/branch|bpl|businessplace/i.test(u.AliasID))).forEach(u => {
       const vv = L.udfv[`${u.TableID}|${u.FieldID}`] || [];
       fields.push(F(u.Descr, "U_" + u.AliasID, { req: u.NotNull === "Y", kind: { N: "num", B: "num", D: "date" }[u.TypeID],
@@ -404,24 +507,29 @@ export function buildTemplate(t, L, prefix) {
       const choices = f.enum ? Object.keys(f.enum) : f.ref ? L[f.ref] || [] : f.udfValues && f.udfValues.length ? f.udfValues : null;
       if (!choices) return;
       const key = f.enum ? `pilihan: ${f.field}` : f.ref || `udf: ${f.field}`;
-      validations.push({ sqref: `${colName(i)}3:${colName(i)}${ROWS + 2}`, formula: refRange(key, choices) });
+      validations.push({ sqref: `${colName(i)}3:${colName(i)}${Math.max(ROWS, (opts.data && opts.data[sh.name] || []).length) + 2}`, formula: refRange(key, choices) });
       if (f.enum && f.enum !== YN) Object.entries(f.enum).forEach(([k, v]) => slMap.push([sh.name, f.field, k, v]));
     });
     fields.forEach(f => notes.push([sh.name, f.label, f.field, f.req ? "Ya" : "", f.note || ""]));
     return { name: sh.name, template: true, freeze: { row: 2, col: 1 },
       cols: fields.map(f => ({ style: f.kind === "date" ? S.DATE : f.kind === "num" ? 0 : S.TEXT })),
-      rows: [fields.map(f => ({ v: f.label + (f.req ? " *" : ""), s: S.LABEL })), fields.map(f => ({ v: f.field, s: S.FIELD })), fields.map(sample)],
+      rows: [fields.map(f => ({ v: f.label + (f.req ? " *" : ""), s: S.LABEL })), fields.map(f => ({ v: f.field, s: S.FIELD })),
+        ...(opts.data ? (opts.data[sh.name] || []).map(r => fields.map(f => cellOf(f, r[f.field]))) : [fields.map(sample)])],
       validations };
   });
   // sheet Keterangan (legend) dipisah dari data supaya baris data user tidak bertabrakan dengan teks keterangan
   const ket = [["Sheet", "Kolom", "Field SL", "Wajib", "Cara isi"].map(v => ({ v, s: S.LABEL })),
     ...notes.map(r => r.map((v, i) => ({ v, s: i === 2 ? S.SAMPLE_TEXT : S.SAMPLE }))), [],
+    ...(opts.data ? [
+      [{ v: `Data ${t.title} (${t.entity}) dari database SAP saat ini, dibuat ${new Date().toISOString().slice(0, 10)}. Format kolom sama dengan template upload ${t.no} (Template Upload, bab 6).`, s: S.NOTE }],
+      [{ v: "Baris 1 = label (tanda * = wajib), baris 2 = nama field Service Layer, data mulai baris 3. Kolom pilihan memakai teks pilihan; nilai Service Layer-nya ada di sheet _SL. Sheet Cek berisi kolom bantu (bukan bagian template).", s: S.NOTE }]]
+    : [
     [{ v: `Template ${t.title} untuk upload via Service Layer (${t.entity}). Dibuat ${new Date().toISOString().slice(0, 10)} dari data SAP saat itu.`, s: S.NOTE }],
-    [{ v: "Baris 1 = label (tanda * = wajib), baris 2 = nama field Service Layer (jangan diubah), isi data mulai baris 3. Hapus baris contoh sebelum upload.", s: S.NOTE }],
-    [{ v: "Kolom berdropdown: pilih dari daftar. Isi dropdown diambil dari SAP saat template di-download; download ulang kalau ada data baru di SAP.", s: S.NOTE }],
+    [{ v: "Baris 1 = label (tanda * = wajib), baris 2 = nama field Service Layer (jangan diubah), isi data mulai baris 3. Hapus baris contoh sebelum upload.", s: S.NOTE }]]),
+    ...(opts.data ? [] : [[{ v: "Kolom berdropdown: pilih dari daftar. Isi dropdown diambil dari SAP saat template di-download; download ulang kalau ada data baru di SAP.", s: S.NOTE }]]),
     ...(t.note ? [[{ v: `Catatan: ${t.note}`, s: S.NOTE }]] : [])];
   const out = [...sheets, { name: "Keterangan", template: true, freeze: { row: 1, col: 0 }, rows: ket,
-    cols: [{ width: 18 }, { width: 30 }, { width: 30 }, { width: 8 }, { width: 90 }] }];
+    cols: [{ width: 18 }, { width: 30 }, { width: 30 }, { width: 8 }, { width: 90 }] }, ...(opts.extra || [])];
   if (udfBlocks.length) {
     // layout sheet UDF mengikuti template STEM: per UDF satu blok FldValue / Descr, dipisah satu kolom kosong
     const rows = [[], [], []], cols = [{ width: 4 }];
@@ -440,7 +548,7 @@ export function buildTemplate(t, L, prefix) {
   }
   if (slMap.length) out.push({ name: "_SL", template: true, hidden: true,
     rows: [["Sheet", "Field", "Pilihan di template", "Nilai enum SL"].map(v => ({ v, s: S.BOLD })), ...slMap] });
-  return { blob: xlsxBlob(out), filename: `${prefix} - ${t.no} - ${t.title}.xlsx` };
+  return { blob: xlsxBlob(out), filename: `${prefix} - ${t.no} - ${t.title}${opts.data ? " (data)" : ""}.xlsx` };
 }
 
 export const downloadTemplate = (t, L, prefix) => { const { blob, filename } = buildTemplate(t, L, prefix); return download(blob, filename); };
