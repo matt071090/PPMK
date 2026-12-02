@@ -1,5 +1,5 @@
-# kredensial database
-/application.properties
+# kredensial database (application.properties di-commit dengan nilai ter-mask; nilai asli di application-local.properties)
+/application-local.properties
 /sl-*.properties
 # hasil tarikan data klien dari SL (analisa), jangan di-push
 /tools/sl-analisa/*.json
